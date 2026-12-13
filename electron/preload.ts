@@ -1,0 +1,41 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { CHANNELS, type ArchiveApi } from '../shared/ipc'
+
+const api: ArchiveApi = {
+  getSnapshot: () => ipcRenderer.invoke(CHANNELS.snapshot),
+  getSettings: () => ipcRenderer.invoke(CHANNELS.settings),
+  chooseVaultPath: () => ipcRenderer.invoke(CHANNELS.chooseVault),
+  setVaultPath: (vaultPath, migrate) => ipcRenderer.invoke(CHANNELS.setVault, vaultPath, migrate),
+  openVaultFolder: () => ipcRenderer.invoke(CHANNELS.openVault),
+  listBackups: () => ipcRenderer.invoke(CHANNELS.listBackups),
+
+  saveProfile: (profile) => ipcRenderer.invoke(CHANNELS.saveProfile, profile),
+  saveItem: (key, item) => ipcRenderer.invoke(CHANNELS.saveItem, key, item),
+  removeItem: (key, id) => ipcRenderer.invoke(CHANNELS.removeItem, key, id),
+
+  saveLibrary: (library) => ipcRenderer.invoke(CHANNELS.saveLibrary, library),
+  saveFields: (key, fields) => ipcRenderer.invoke(CHANNELS.saveFields, key, fields),
+  saveModule: (module) => ipcRenderer.invoke(CHANNELS.saveModule, module),
+  removeModule: (id) => ipcRenderer.invoke(CHANNELS.removeModule, id),
+  saveRecord: (record) => ipcRenderer.invoke(CHANNELS.saveRecord, record),
+  removeRecord: (id) => ipcRenderer.invoke(CHANNELS.removeRecord, id),
+
+  pickFiles: () => ipcRenderer.invoke(CHANNELS.pickFiles),
+  addFiles: (paths, options) => ipcRenderer.invoke(CHANNELS.addFiles, paths, options),
+  updateFile: (input) => ipcRenderer.invoke(CHANNELS.updateFile, input),
+  removeFile: (id) => ipcRenderer.invoke(CHANNELS.removeFile, id),
+  openFile: (id) => ipcRenderer.invoke(CHANNELS.openFile, id),
+  revealFile: (id) => ipcRenderer.invoke(CHANNELS.revealFile, id),
+  previewFile: (id) => ipcRenderer.invoke(CHANNELS.previewFile, id),
+  getFilePath: (file: File) => webUtils.getPathForFile(file),
+
+  backupTo: () => ipcRenderer.invoke(CHANNELS.backupTo),
+  restoreFromBackup: () => ipcRenderer.invoke(CHANNELS.restore),
+  exportJson: () => ipcRenderer.invoke(CHANNELS.exportJson),
+  importJson: () => ipcRenderer.invoke(CHANNELS.importJson),
+  reset: () => ipcRenderer.invoke(CHANNELS.reset),
+
+  openExternal: (url) => ipcRenderer.invoke(CHANNELS.openExternal, url),
+}
+
+contextBridge.exposeInMainWorld('api', api)

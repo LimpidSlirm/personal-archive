@@ -1,0 +1,57 @@
+{
+  "name": "personal-archive",
+  "version": "1.2.0",
+  "private": true,
+  "description": "本地个人资料库：简介、教育、经历、技能、荣誉、证件与文件管理",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "tsx --test electron/core/*.test.ts",
+    "dist": "npm run build && electron-builder --win portable"
+  },
+  "keywords": [
+    "personal",
+    "archive",
+    "electron"
+  ],
+  "author": "LimpidSlirm",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-electron": "^1.2.0"
+  },
+  "build": {
+    "appId": "dev.limpidslirm.personal-archive",
+    "productName": "PersonalArchive",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "artifactName": "PersonalArchive-${version}.${ext}"
+    }
+  }
+}

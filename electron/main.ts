@@ -1,0 +1,407 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron'
+import type { ArchiveData, CollectionKey, FileCategory, FileUpdateInput, Snapshot } from '../shared/types'
+import { CHANNELS, type BackupEntry, type FileFilterOption, type Settings } from '../shared/ipc'
+import {
+  loadData,
+  removeItem,
+  removeModule,
+  removeRecord,
+  resolveVault,
+  saveData,
+  saveFieldDefs,
+  saveLibrary,
+  setProfile,
+  upsertItem,
+  upsertModule,
+  upsertRecord,
+  type VaultPaths,
+} from './core/store'
+import {
+  addFileToVault,
+  applyFileUpdate,
+  deleteFileFromVault,
+  detachFileReferences,
+  fileAbsolutePath,
+  findFile,
+  previewDataUrl,
+} from './core/vault'
+import {
+  copyVaultTo,
+  createFullBackup,
+  exportArchiveJson,
+  importArchiveJson,
+  resetData,
+  restoreFromBackup,
+} from './core/backup'
+import { wrapResult } from './core/result'
+import { readSettings, writeVaultPath } from './settings'
+
+let mainWindow: BrowserWindow | null = null
+let vault: VaultPaths
+let data: ArchiveData
+
+function snapshot(): Snapshot {
+  return { data, vaultPath: vault.root, appVersion: app.getVersion() }
+}
+
+function reloadVault(): void {
+  vault = resolveVault(readSettings().vaultPath)
+  data = loadData(vault)
+}
+
+function persist(): Snapshot {
+  saveData(vault, data)
+  return snapshot()
+}
+
+function requireFile(id: string) {
+  const record = findFile(data, id)
+  if (!record) throw new Error('文件记录不存在，可能已被删除')
+  return record
+}
+
+function registerIpc(): void {
+  ipcMain.handle(CHANNELS.snapshot, () => wrapResult(() => snapshot()))
+
+  ipcMain.handle(CHANNELS.settings, () =>
+    wrapResult<Settings>(() => readSettings()),
+  )
+
+  ipcMain.handle(CHANNELS.listBackups, () =>
+    wrapResult<BackupEntry[]>(() => {
+      if (!fs.existsSync(vault.backupsDir)) return []
+      return fs
+        .readdirSync(vault.backupsDir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => {
+          const fullPath = path.join(vault.backupsDir, entry.name)
+          return {
+            name: entry.name,
+            fullPath,
+            createdAt: fs.statSync(fullPath).mtime.toISOString(),
+          }
+        })
+        .sort((a, b) => b.name.localeCompare(a.name))
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.chooseVault, () =>
+    wrapResult<string | null>(async () => {
+      const result = await dialog.showOpenDialog({
+        title: '选择资料库保存位置',
+        properties: ['openDirectory', 'createDirectory'],
+        defaultPath: vault.root,
+      })
+      return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.setVault, (_event, target: string, migrate: boolean) =>
+    wrapResult<Snapshot>(() => {
+      const nextRoot = path.resolve(String(target))
+      if (nextRoot === path.resolve(vault.root)) return snapshot()
+      if (migrate && fs.existsSync(path.join(nextRoot, 'archive.json'))) {
+        throw new Error('目标文件夹里已经有资料库，请选择空文件夹，或取消勾选「一并复制」')
+      }
+      if (migrate) copyVaultTo(vault, nextRoot)
+      writeVaultPath(nextRoot)
+      reloadVault()
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.openVault, () => wrapResult(() => shell.openPath(vault.root)))
+
+  ipcMain.handle(CHANNELS.saveProfile, (_event, profile) =>
+    wrapResult<Snapshot>(() => {
+      setProfile(data, profile)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.saveItem, (_event, key: CollectionKey, item: unknown) =>
+    wrapResult<Snapshot>(() => {
+      upsertItem(data, key, item)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.removeItem, (_event, key: CollectionKey, id: string) =>
+    wrapResult<Snapshot>(() => {
+      removeItem(data, key, id)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.saveLibrary, (_event, library) =>
+    wrapResult<Snapshot>(() => {
+      saveLibrary(data, library)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.saveFields, (_event, key, fields) =>
+    wrapResult<Snapshot>(() => {
+      saveFieldDefs(data, key, fields)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.saveModule, (_event, module) =>
+    wrapResult<Snapshot>(() => {
+      upsertModule(data, module)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.removeModule, (_event, id: string) =>
+    wrapResult<Snapshot>(() => {
+      removeModule(data, id)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.saveRecord, (_event, record) =>
+    wrapResult<Snapshot>(() => {
+      upsertRecord(data, record)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.removeRecord, (_event, id: string) =>
+    wrapResult<Snapshot>(() => {
+      removeRecord(data, id)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.pickFiles, () =>
+    wrapResult<string[]>(async () => {
+      const result = await dialog.showOpenDialog({
+        title: '选择要加入资料库的文件',
+        properties: ['openFile', 'multiSelections'],
+      })
+      return result.canceled ? [] : result.filePaths
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.addFiles, (_event, paths: string[], options: FileFilterOption) =>
+    wrapResult<Snapshot>(async () => {
+      const list = Array.isArray(paths) ? paths : []
+      if (list.length === 0) return snapshot()
+      const category = (options?.category ?? '其他') as FileCategory
+      for (const sourcePath of list) {
+        const record = await addFileToVault(vault, sourcePath, {
+          category,
+          tags: options?.tags,
+          note: options?.note,
+        })
+        data.files.push(record)
+      }
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.updateFile, (_event, input: FileUpdateInput) =>
+    wrapResult<Snapshot>(() => {
+      applyFileUpdate(data, input)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.removeFile, (_event, id: string) =>
+    wrapResult<Snapshot>(() => {
+      const record = requireFile(id)
+      deleteFileFromVault(vault, record)
+      data.files = data.files.filter((file) => file.id !== id)
+      detachFileReferences(data, id)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.openFile, (_event, id: string) =>
+    wrapResult(() => shell.openPath(fileAbsolutePath(vault, requireFile(id)))),
+  )
+
+  ipcMain.handle(CHANNELS.revealFile, (_event, id: string) =>
+    wrapResult(() => shell.showItemInFolder(fileAbsolutePath(vault, requireFile(id)))),
+  )
+
+  ipcMain.handle(CHANNELS.previewFile, (_event, id: string) =>
+    wrapResult(() => previewDataUrl(vault, requireFile(id))),
+  )
+
+  ipcMain.handle(CHANNELS.backupTo, () =>
+    wrapResult<string | null>(async () => {
+      const result = await dialog.showOpenDialog({
+        title: '选择备份保存到哪个文件夹',
+        properties: ['openDirectory', 'createDirectory'],
+        defaultPath: path.dirname(vault.root),
+      })
+      if (result.canceled || result.filePaths.length === 0) return null
+      return createFullBackup(vault, result.filePaths[0])
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.restore, () =>
+    wrapResult<Snapshot>(async () => {
+      const result = await dialog.showOpenDialog({
+        title: '选择备份文件夹（包含 archive.json）',
+        properties: ['openDirectory'],
+        defaultPath: vault.backupsDir,
+      })
+      if (result.canceled || result.filePaths.length === 0) return snapshot()
+      restoreFromBackup(vault, result.filePaths[0])
+      reloadVault()
+      return snapshot()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.exportJson, () =>
+    wrapResult<string | null>(async () => {
+      const result = await dialog.showSaveDialog({
+        title: '导出资料库数据',
+        defaultPath: path.join(app.getPath('documents'), 'personal-archive-data.json'),
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      })
+      if (result.canceled || !result.filePath) return null
+      exportArchiveJson(vault, result.filePath)
+      return result.filePath
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.importJson, () =>
+    wrapResult<Snapshot>(async () => {
+      const result = await dialog.showOpenDialog({
+        title: '导入资料库数据（JSON）',
+        properties: ['openFile'],
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      })
+      if (result.canceled || result.filePaths.length === 0) return snapshot()
+      importArchiveJson(vault, result.filePaths[0])
+      reloadVault()
+      return snapshot()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.reset, () =>
+    wrapResult<Snapshot>(async () => {
+      const answer = await dialog.showMessageBox(mainWindow!, {
+        type: 'warning',
+        buttons: ['取消', '清空数据'],
+        defaultId: 0,
+        cancelId: 0,
+        title: '清空资料库数据',
+        message: '确定清空所有个人资料条目吗？',
+        detail: '档案文件仍保留在 files 文件夹中，但所有记录、成就与证件信息会被清空。此操作会先自动生成一次数据快照。',
+      })
+      if (answer.response !== 1) return snapshot()
+      resetData(vault)
+      reloadVault()
+      return snapshot()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.openExternal, (_event, url: string) =>
+    wrapResult(async () => {
+      const target = String(url)
+      if (!/^https?:\/\//i.test(target)) throw new Error('只允许打开 http/https 链接')
+      await shell.openExternal(target)
+    }),
+  )
+}
+
+function resolvePreload(): string {
+  const candidates = ['preload.js', 'preload.cjs', 'preload.mjs']
+  for (const name of candidates) {
+    const candidate = path.join(__dirname, name)
+    if (fs.existsSync(candidate)) return candidate
+  }
+  return path.join(__dirname, 'preload.js')
+}
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1320,
+    height: 880,
+    minWidth: 1024,
+    minHeight: 680,
+    title: '个人资料库',
+    backgroundColor: '#f4f5f7',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: resolvePreload(),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+    },
+  })
+
+  mainWindow.once('ready-to-show', () => mainWindow?.show())
+
+  const devServerUrl = process.env.VITE_DEV_SERVER_URL
+  if (devServerUrl) {
+    void mainWindow.loadURL(devServerUrl)
+    mainWindow.webContents.openDevTools({ mode: 'detach' })
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
+  }
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
+  })
+
+  app.whenReady().then(() => {
+    app.setAppUserModelId('dev.limpidslirm.personal-archive')
+    if (!process.env.VITE_DEV_SERVER_URL) {
+      const csp = [
+        "default-src 'self'",
+        "img-src 'self' data:",
+        "style-src 'self' 'unsafe-inline'",
+        "script-src 'self'",
+        "font-src 'self' data:",
+        "frame-src 'self' data:",
+      ].join('; ')
+      session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+        callback({
+          responseHeaders: {
+            ...details.responseHeaders,
+            'Content-Security-Policy': [csp],
+          },
+        })
+      })
+    }
+    reloadVault()
+    registerIpc()
+    Menu.setApplicationMenu(null)
+    createWindow()
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+}

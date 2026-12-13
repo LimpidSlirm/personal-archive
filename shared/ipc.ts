@@ -1,0 +1,104 @@
+import type {
+  ArchiveData,
+  BuiltinModuleKey,
+  CollectionKey,
+  CustomModule,
+  CustomRecord,
+  FieldDef,
+  FileCategory,
+  FileUpdateInput,
+  Library,
+  Profile,
+  Snapshot,
+} from './types'
+
+export type Ok<T> = { ok: true; data: T }
+export type Fail = { ok: false; error: string }
+export type Res<T> = Ok<T> | Fail
+
+export interface Settings {
+  vaultPath: string
+  backupsDir: string
+}
+
+export interface BackupEntry {
+  name: string
+  fullPath: string
+  createdAt: string
+}
+
+export interface FileFilterOption {
+  category: FileCategory
+  tags?: string[]
+  note?: string
+}
+
+export interface ArchiveApi {
+  getSnapshot(): Promise<Res<Snapshot>>
+  getSettings(): Promise<Res<Settings>>
+  chooseVaultPath(): Promise<Res<string | null>>
+  setVaultPath(vaultPath: string, migrate: boolean): Promise<Res<Snapshot>>
+  openVaultFolder(): Promise<Res<void>>
+  listBackups(): Promise<Res<BackupEntry[]>>
+
+  saveProfile(profile: Partial<Profile>): Promise<Res<Snapshot>>
+  saveItem(key: CollectionKey, item: unknown): Promise<Res<Snapshot>>
+  removeItem(key: CollectionKey, id: string): Promise<Res<Snapshot>>
+
+  saveLibrary(library: Library): Promise<Res<Snapshot>>
+  saveFields(key: BuiltinModuleKey, fields: FieldDef[]): Promise<Res<Snapshot>>
+  saveModule(module: CustomModule): Promise<Res<Snapshot>>
+  removeModule(id: string): Promise<Res<Snapshot>>
+  saveRecord(record: CustomRecord): Promise<Res<Snapshot>>
+  removeRecord(id: string): Promise<Res<Snapshot>>
+
+  pickFiles(): Promise<Res<string[]>>
+  addFiles(paths: string[], options: FileFilterOption): Promise<Res<Snapshot>>
+  updateFile(input: FileUpdateInput): Promise<Res<Snapshot>>
+  removeFile(id: string): Promise<Res<Snapshot>>
+  openFile(id: string): Promise<Res<void>>
+  revealFile(id: string): Promise<Res<void>>
+  previewFile(id: string): Promise<Res<string>>
+  getFilePath(file: File): string
+
+  backupTo(): Promise<Res<string | null>>
+  restoreFromBackup(): Promise<Res<Snapshot>>
+  exportJson(): Promise<Res<string | null>>
+  importJson(): Promise<Res<Snapshot>>
+  reset(): Promise<Res<Snapshot>>
+
+  openExternal(url: string): Promise<Res<void>>
+}
+
+export const CHANNELS = {
+  snapshot: 'app:snapshot',
+  settings: 'settings:get',
+  chooseVault: 'settings:choose-vault',
+  setVault: 'settings:set-vault',
+  openVault: 'settings:open-vault',
+  listBackups: 'settings:list-backups',
+  saveProfile: 'profile:save',
+  saveItem: 'item:save',
+  removeItem: 'item:remove',
+  saveLibrary: 'library:save',
+  saveFields: 'fields:save',
+  saveModule: 'module:save',
+  removeModule: 'module:remove',
+  saveRecord: 'record:save',
+  removeRecord: 'record:remove',
+  pickFiles: 'file:pick',
+  addFiles: 'file:add',
+  updateFile: 'file:update',
+  removeFile: 'file:remove',
+  openFile: 'file:open',
+  revealFile: 'file:reveal',
+  previewFile: 'file:preview',
+  backupTo: 'backup:full',
+  restore: 'backup:restore',
+  exportJson: 'backup:export-json',
+  importJson: 'backup:import-json',
+  reset: 'data:reset',
+  openExternal: 'app:open-external',
+} as const
+
+export type { ArchiveData, CollectionKey, FileCategory, FileUpdateInput, Profile, Snapshot }
