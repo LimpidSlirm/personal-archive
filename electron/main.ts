@@ -5,17 +5,20 @@ import type { ArchiveData, CollectionKey, FileCategory, FileUpdateInput, Snapsho
 import { CHANNELS, type BackupEntry, type FileFilterOption, type Settings } from '../shared/ipc'
 import {
   clearCourses,
+  listAutoSnapshots,
   loadData,
   removeCourse,
   removeItem,
   removeModule,
   removeRecord,
   resolveVault,
+  restoreAutoSnapshot,
   saveData,
   saveFieldDefs,
   saveLibrary,
   setCoursesIncluded,
   setProfile,
+  snapshotAuto,
   upsertItem,
   upsertModule,
   upsertRecord,
@@ -56,12 +59,17 @@ function snapshot(): Snapshot {
 }
 
 function reloadVault(): void {
-  vault = resolveVault(readSettings().vaultPath)
+  // ARCHIVE_VAULT_PATH 仅用于开发与自动化测试，避免误碰真实资料库
+  const override = process.env.ARCHIVE_VAULT_PATH
+  const root = override && override.trim() ? path.resolve(override) : readSettings().vaultPath
+  vault = resolveVault(root)
   data = loadData(vault)
 }
 
 function persist(): Snapshot {
   saveData(vault, data)
+  const interval = Number(process.env.ARCHIVE_SNAPSHOT_INTERVAL_MS)
+  snapshotAuto(vault, Number.isFinite(interval) && interval >= 0 ? interval : undefined)
   return snapshot()
 }
 
@@ -93,6 +101,17 @@ function registerIpc(): void {
           }
         })
         .sort((a, b) => b.name.localeCompare(a.name))
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.listAutoSnapshots, () =>
+    wrapResult(() => listAutoSnapshots(vault)),
+  )
+
+  ipcMain.handle(CHANNELS.restoreAutoSnapshot, (_event, name: string) =>
+    wrapResult<Snapshot>(() => {
+      data = restoreAutoSnapshot(vault, name)
+      return snapshot()
     }),
   )
 

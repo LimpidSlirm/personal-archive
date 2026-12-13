@@ -70,8 +70,11 @@
 C:\Users\<用户名>\Documents\PersonalArchive\
   archive.json        结构化数据（条目、分类、字段定义、自定义模块与记录）
   files\YYYY\MM\      导入的文件副本
-  backups\            导入/恢复前的自动快照
+  backups\            完整备份 / 导入恢复前的安全副本
+  backups\auto\       自动快照：保存时最多每分钟一份，保留最近 60 份并保留每天首份
 ```
+
+「设置与备份」页可以直接查看自动快照并一键恢复；恢复前会再存一份安全副本。
 
 可在「设置与备份 → 更换保存位置」中修改；勾选「一并复制」会把现有数据和文件迁移到新位置。
 
@@ -113,6 +116,12 @@ npm run release -- -Version 1.3.1 -NotesFile .\notes.md -Draft
 4. 计算 exe 大小与 SHA-256，默认用 `git log` 生成发布说明
 5. 提交版本变更、推送到 `origin/main`、创建并推送 tag
 6. `gh release create` 创建 Release 并上传附件，最后打印 Release 链接与哈希
+
+开发与自动化测试请设置 `ARCHIVE_VAULT_PATH` 指向临时目录，避免误写真实资料库：
+
+```powershell
+$env:ARCHIVE_VAULT_PATH = Join-Path $env:TEMP 'pa-dev'
+```
 
 常用参数：
 

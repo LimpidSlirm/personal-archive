@@ -40,6 +40,8 @@ export interface ArchiveApi {
   setVaultPath(vaultPath: string, migrate: boolean): Promise<Res<Snapshot>>
   openVaultFolder(): Promise<Res<void>>
   listBackups(): Promise<Res<BackupEntry[]>>
+  listAutoSnapshots(): Promise<Res<{ dir: string; entries: Array<{ name: string; createdAt: string; size: number }> }>>
+  restoreAutoSnapshot(name: string): Promise<Res<Snapshot>>
 
   saveProfile(profile: Partial<Profile>): Promise<Res<Snapshot>>
   saveItem(key: CollectionKey, item: unknown): Promise<Res<Snapshot>>
@@ -84,6 +86,8 @@ export const CHANNELS = {
   setVault: 'settings:set-vault',
   openVault: 'settings:open-vault',
   listBackups: 'settings:list-backups',
+  listAutoSnapshots: 'snapshots:list',
+  restoreAutoSnapshot: 'snapshots:restore',
   saveProfile: 'profile:save',
   saveItem: 'item:save',
   removeItem: 'item:remove',

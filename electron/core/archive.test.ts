@@ -5,17 +5,21 @@ import os from 'node:os'
 import path from 'node:path'
 import {
   DATA_VERSION,
+  autoSnapshotDir,
   emptyData,
+  listAutoSnapshots,
   loadData,
   normalizeData,
   normalizeLibrary,
   removeItem,
   removeModule,
   resolveVault,
+  restoreAutoSnapshot,
   saveData,
   saveFieldDefs,
   saveLibrary,
   setProfile,
+  snapshotAuto,
   upsertItem,
   upsertModule,
   upsertRecord,
@@ -251,6 +255,60 @@ test('keeps a safety copy when the data file was written by a newer version', ()
   assert.equal(copies.length, 1)
   const backup = JSON.parse(fs.readFileSync(path.join(vault.root, copies[0]), 'utf8'))
   assert.deepEqual(backup.unknownField, { a: 1 })
+})
+
+test('creates throttled auto snapshots and restores them', () => {
+  const vault = resolveVault(tempDir())
+  const data = loadData(vault)
+  setProfile(data, { fullName: '第一次' })
+  saveData(vault, data)
+
+  const first = snapshotAuto(vault, 0)
+  assert.ok(first)
+
+  setProfile(data, { fullName: '第二次' })
+  saveData(vault, data)
+  const second = snapshotAuto(vault, 0)
+  assert.ok(second)
+  assert.notEqual(first, second)
+
+  // 未到间隔时间时不重复生成
+  assert.equal(snapshotAuto(vault, 60_000), null)
+
+  const list = listAutoSnapshots(vault)
+  assert.equal(list.entries.length, 2)
+
+  setProfile(data, { fullName: '被覆盖' })
+  saveData(vault, data)
+
+  const restored = restoreAutoSnapshot(vault, first!)
+  assert.equal(restored.profile.fullName, '第一次')
+  assert.equal(loadData(vault).profile.fullName, '第一次')
+
+  assert.throws(() => restoreAutoSnapshot(vault, '../escape.json'), /快照/)
+})
+
+test('prunes auto snapshots but keeps recent ones', () => {
+  const vault = resolveVault(tempDir())
+  const data = loadData(vault)
+  saveData(vault, data)
+
+  const dir = autoSnapshotDir(vault)
+  fs.mkdirSync(dir, { recursive: true })
+  for (let index = 0; index < 70; index += 1) {
+    const day = String(1 + (index % 20)).padStart(2, '0')
+    const stamp = `202612${day}-0000${String(index).padStart(2, '0')}`
+    fs.writeFileSync(path.join(dir, `archive-${stamp}.json`), '{}', 'utf8')
+  }
+
+  const data2 = loadData(vault)
+  setProfile(data2, { fullName: '触发快照' })
+  saveData(vault, data2)
+  snapshotAuto(vault, 0)
+
+  const entries = listAutoSnapshots(vault).entries
+  assert.ok(entries.length < 71, `应清理部分旧快照，实际 ${entries.length}`)
+  assert.ok(entries.length >= 30, `至少保留每日快照，实际 ${entries.length}`)
 })
 
 test('recovers from a corrupt data file instead of crashing', () => {

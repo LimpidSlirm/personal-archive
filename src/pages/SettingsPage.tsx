@@ -22,10 +22,13 @@ export default function SettingsPage() {
   const { data, vaultPath, appVersion, applySnapshot, refresh } = useArchive()
   const toast = useToast()
   const [backups, setBackups] = useState<BackupEntry[]>([])
+  const [snapshots, setSnapshots] = useState<Array<{ name: string; createdAt: string; size: number }>>([])
+  const [snapshotDir, setSnapshotDir] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [pendingVault, setPendingVault] = useState<string | null>(null)
   const [migrate, setMigrate] = useState(true)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [restoring, setRestoring] = useState<string | null>(null)
 
   const loadBackups = async () => {
     try {
@@ -35,8 +38,19 @@ export default function SettingsPage() {
     }
   }
 
+  const loadSnapshots = async () => {
+    try {
+      const result = await unwrap(window.api.listAutoSnapshots())
+      setSnapshots(result.entries)
+      setSnapshotDir(result.dir)
+    } catch {
+      setSnapshots([])
+    }
+  }
+
   useEffect(() => {
     void loadBackups()
+    void loadSnapshots()
   }, [vaultPath])
 
   const run = async (key: string, task: () => Promise<void>) => {
@@ -181,31 +195,37 @@ export default function SettingsPage() {
 
       <div className="section-title">自动快照</div>
       <div className="card">
-        {backups.length ? (
+        {snapshots.length ? (
           <div className="list">
-            {backups.slice(0, 12).map((entry) => (
-              <div className="list-row" key={entry.fullPath} style={{ padding: '11px 16px' }}>
+            {snapshots.slice(0, 20).map((entry) => (
+              <div className="list-row" key={entry.name} style={{ padding: '11px 16px' }}>
                 <History size={15} style={{ marginTop: 3, color: 'var(--muted)' }} />
                 <div className="grow">
                   <h3 style={{ fontSize: 13 }}>{entry.name}</h3>
                   <div className="meta">
                     <span>{formatDateTime(entry.createdAt)}</span>
-                    <span className="small muted" style={{ wordBreak: 'break-all' }}>
-                      {entry.fullPath}
-                    </span>
+                    <span>{(entry.size / 1024).toFixed(1)} KB</span>
                   </div>
                 </div>
+                <button className="btn btn-sm" onClick={() => setRestoring(entry.name)}>
+                  恢复此快照
+                </button>
               </div>
             ))}
           </div>
         ) : (
           <EmptyState
             icon={<History size={22} />}
-            title="还没有快照"
-            hint="每次保存前的数据版本会留在 backups 文件夹中；导入或恢复前也会自动生成一份。"
+            title="还没有自动快照"
+            hint="每次保存（最多每分钟一次）都会在 backups\auto 留一份数据副本，保留最近 60 份并额外保留每天首份。"
           />
         )}
       </div>
+      {snapshots.length ? (
+        <p className="small muted" style={{ marginTop: 8, wordBreak: 'break-all' }}>
+          快照目录：{snapshotDir}
+        </p>
+      ) : null}
 
       <div className="section-title">数据安全</div>
       <div className="card card-pad" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -271,6 +291,25 @@ export default function SettingsPage() {
             不勾选时只在目标位置新建空资料库；原文件夹内容不会被删除。
           </p>
         </Modal>
+      ) : null}
+
+      {restoring ? (
+        <ConfirmDialog
+          title="恢复自动快照"
+          message={`将把资料库恢复到 ${restoring} 的状态，当前数据会先自动备份。附件文件不受影响。`}
+          confirmText="恢复"
+          onClose={() => setRestoring(null)}
+          onConfirm={async () => {
+            const name = restoring
+            setRestoring(null)
+            await run('restore-snapshot', async () => {
+              const snapshot = await unwrap(window.api.restoreAutoSnapshot(name))
+              applySnapshot(snapshot)
+              toast.notify('已恢复到所选快照')
+              void loadSnapshots()
+            })
+          }}
+        />
       ) : null}
 
       {confirmReset ? (

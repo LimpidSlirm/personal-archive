@@ -222,6 +222,115 @@ export function removeRecord(data: ArchiveData, id: string): ArchiveData {
   return data
 }
 
+export interface AutoSnapshotEntry {
+  name: string
+  createdAt: string
+  size: number
+}
+
+export interface AutoSnapshotList {
+  dir: string
+  entries: AutoSnapshotEntry[]
+}
+
+const AUTO_SNAPSHOT_DIR = 'auto'
+const AUTO_SNAPSHOT_INTERVAL_MS = 60_000
+const AUTO_SNAPSHOT_KEEP = 60
+const AUTO_SNAPSHOT_DAILY = 30
+
+export function autoSnapshotDir(paths: VaultPaths): string {
+  return path.join(paths.backupsDir, AUTO_SNAPSHOT_DIR)
+}
+
+function snapshotStamp(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const ms = String(date.getMilliseconds()).padStart(3, '0')
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}-${ms}`
+}
+
+/**
+ * 保存后调用：最多每分钟留一份快照，保留最近 60 份，另外每天首份长期保留。
+ */
+export function snapshotAuto(paths: VaultPaths, intervalMs = AUTO_SNAPSHOT_INTERVAL_MS): string | null {
+  if (!fs.existsSync(paths.dataFile)) return null
+
+  const dir = autoSnapshotDir(paths)
+  fs.mkdirSync(dir, { recursive: true })
+
+  const files = fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+
+  const latest = files[files.length - 1]
+  if (latest) {
+    const stat = fs.statSync(path.join(dir, latest))
+    if (Date.now() - stat.mtimeMs < intervalMs) return null
+  }
+
+  const name = `archive-${snapshotStamp(new Date())}.json`
+  fs.copyFileSync(paths.dataFile, path.join(dir, name))
+  pruneAutoSnapshots(dir)
+  return name
+}
+
+function pruneAutoSnapshots(dir: string): void {
+  // 文件名形如 archive-20261214-003012.json，slice(8,16) 即 YYYYMMDD
+  const files = fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+  if (files.length <= AUTO_SNAPSHOT_KEEP) return
+
+  const keep = new Set<string>(files.slice(-AUTO_SNAPSHOT_KEEP))
+
+  const firstOfDay = new Map<string, string>()
+  for (const name of files) {
+    const day = name.slice(8, 16)
+    if (!firstOfDay.has(day)) firstOfDay.set(day, name)
+  }
+  for (const day of [...firstOfDay.keys()].sort().slice(-AUTO_SNAPSHOT_DAILY)) {
+    keep.add(firstOfDay.get(day)!)
+  }
+
+  for (const name of files) {
+    if (!keep.has(name)) fs.rmSync(path.join(dir, name), { force: true })
+  }
+}
+
+export function listAutoSnapshots(paths: VaultPaths): AutoSnapshotList {
+  const dir = autoSnapshotDir(paths)
+  if (!fs.existsSync(dir)) return { dir, entries: [] }
+  const entries = fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => {
+      const stat = fs.statSync(path.join(dir, name))
+      return { name, createdAt: stat.mtime.toISOString(), size: stat.size }
+    })
+    .sort((a, b) => b.name.localeCompare(a.name))
+  return { dir, entries }
+}
+
+export function restoreAutoSnapshot(paths: VaultPaths, name: string): ArchiveData {
+  const safeName = path.basename(name)
+  const file = path.join(autoSnapshotDir(paths), safeName)
+  if (!safeName.endsWith('.json') || !fs.existsSync(file)) {
+    throw new Error('快照不存在或已被清理')
+  }
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  if (fs.existsSync(paths.dataFile)) {
+    const safety = path.join(paths.backupsDir, `pre-restore-${stamp}`)
+    fs.mkdirSync(safety, { recursive: true })
+    fs.copyFileSync(paths.dataFile, path.join(safety, 'archive.json'))
+  }
+
+  const data = normalizeData(JSON.parse(fs.readFileSync(file, 'utf8')))
+  saveData(paths, data)
+  return data
+}
+
 export function normalizeData(input: unknown): ArchiveData {
   const raw = isObject(input) ? input : {}
   const files = normalizeList<FileRecord>(raw.files, normalizeFile).filter((item) => item.relPath)

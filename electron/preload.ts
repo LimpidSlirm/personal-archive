@@ -8,6 +8,8 @@ const api: ArchiveApi = {
   setVaultPath: (vaultPath, migrate) => ipcRenderer.invoke(CHANNELS.setVault, vaultPath, migrate),
   openVaultFolder: () => ipcRenderer.invoke(CHANNELS.openVault),
   listBackups: () => ipcRenderer.invoke(CHANNELS.listBackups),
+  listAutoSnapshots: () => ipcRenderer.invoke(CHANNELS.listAutoSnapshots),
+  restoreAutoSnapshot: (name) => ipcRenderer.invoke(CHANNELS.restoreAutoSnapshot, name),
 
   saveProfile: (profile) => ipcRenderer.invoke(CHANNELS.saveProfile, profile),
   saveItem: (key, item) => ipcRenderer.invoke(CHANNELS.saveItem, key, item),
