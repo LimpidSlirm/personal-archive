@@ -73,12 +73,47 @@ npm run dev        # 开发模式：Vite + Electron，热更新
 npm run build      # 类型检查 + 构建渲染进程与主进程
 npm test           # 核心数据层单元测试（node:test）
 npm run dist       # 打包 Windows 免安装 exe 到 release/
+npm run release    # 构建 + 打包 + 打 tag + 发布 GitHub Release
 ```
 
 构建产物：
 
 - `dist/` 渲染进程静态文件
 - `dist-electron/main.js` 主进程、`dist-electron/preload.js` 预加载脚本
+
+## 发布新版本
+
+`scripts/release.ps1` 把整条发布流程串起来，依赖 [GitHub CLI](https://cli.github.com/)（`winget install --id GitHub.cli`，首次需 `gh auth login`）。
+
+```powershell
+npm run release                          # 使用 package.json 中的版本号
+npm run release -- -Version 1.3.0        # 自动更新版本号并发布 v1.3.0
+npm run release -- -Version 1.3.1 -NotesFile .\notes.md -Draft
+```
+
+脚本按顺序执行：
+
+1. 检查 Git 仓库、`gh` 是否存在且已登录、工作区是否干净
+2. 版本号与 `package.json` 不一致时执行 `npm version --no-git-tag-version`
+3. 运行 `npm test`、`npm run build`、`electron-builder --win portable`
+4. 计算 exe 大小与 SHA-256，默认用 `git log` 生成发布说明
+5. 提交版本变更、推送到 `origin/main`、创建并推送 tag
+6. `gh release create` 创建 Release 并上传附件，最后打印 Release 链接与哈希
+
+常用参数：
+
+| 参数 | 作用 |
+| --- | --- |
+| `-Version 1.3.0` | 指定版本号（自动写入 `package.json`） |
+| `-NotesFile <路径>` | 使用自定义发布说明 |
+| `-Draft` / `-Prerelease` | 草稿 / 预发布 |
+| `-SkipTests` | 跳过单元测试 |
+| `-SkipBuild` | 跳过测试与构建，直接用 `release/` 里已有的 exe |
+| `-AllowDirty` | 允许未提交改动（不建议正式发布时使用） |
+| `-Update` | tag / Release 已存在时覆盖同名附件 |
+| `-DryRun` | 只打印步骤，不做任何修改 |
+
+> 注意：GitHub 单文件上限 100 MB，因此成品 exe 只作为 Release 附件发布，`release/` 已在 `.gitignore` 中排除，不会进入 git 历史。
 
 ## 安全与隐私
 
@@ -105,8 +140,11 @@ shared/
   types.ts           数据模型
   ipc.ts             IPC 通道与 API 类型
   constants.ts       分类、级别等枚举
+  date.ts            年 / 年月 / 日期的解析与校验
 src/
   pages/             各功能页面
   components/        通用 UI、文件选择、预览
   lib/               数据上下文、搜索、格式化
+scripts/
+  release.ps1        一键构建、打 tag 并发布 GitHub Release
 ```
