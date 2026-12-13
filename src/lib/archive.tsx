@@ -38,6 +38,12 @@ interface ArchiveContextValue {
   removeModule(id: string): Promise<void>
   saveRecord(record: CustomRecord): Promise<void>
   removeRecord(id: string): Promise<void>
+  importCourses(): Promise<Array<{ added: number; updated: number; skipped: number; file: string }>>
+  exportCoursesJson(): Promise<string | null>
+  importCoursesJson(): Promise<number>
+  setCoursesIncluded(ids: string[], included: boolean): Promise<void>
+  removeCourse(id: string): Promise<void>
+  clearCourses(): Promise<void>
   addFiles(paths: string[], options: FileFilterOption): Promise<void>
   updateFile(input: FileUpdateInput): Promise<void>
   removeFile(id: string): Promise<void>
@@ -86,6 +92,20 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
       removeModule: (id) => apply(() => window.api.removeModule(id)),
       saveRecord: (record) => apply(() => window.api.saveRecord(record)),
       removeRecord: (id) => apply(() => window.api.removeRecord(id)),
+      importCourses: async () => {
+        const result = await unwrap(window.api.importCourses())
+        setSnapshot(result.snapshot)
+        return result.summaries
+      },
+      exportCoursesJson: () => unwrap(window.api.exportCoursesJson()),
+      importCoursesJson: async () => {
+        const result = await unwrap(window.api.importCoursesJson())
+        setSnapshot(result.snapshot)
+        return result.imported
+      },
+      setCoursesIncluded: (ids, included) => apply(() => window.api.setCoursesIncluded(ids, included)),
+      removeCourse: (id) => apply(() => window.api.removeCourse(id)),
+      clearCourses: () => apply(() => window.api.clearCourses()),
       addFiles: (paths, options) => apply(() => window.api.addFiles(paths, options)),
       updateFile: (input) => apply(() => window.api.updateFile(input)),
       removeFile: (id) => apply(() => window.api.removeFile(id)),

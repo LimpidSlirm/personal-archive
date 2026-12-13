@@ -29,6 +29,7 @@ import ProfilePage from './pages/ProfilePage'
 import EducationPage from './pages/EducationPage'
 import ExperiencePage from './pages/ExperiencePage'
 import SkillsPage from './pages/SkillsPage'
+import GpaPage from './pages/GpaPage'
 import AwardsPage from './pages/AwardsPage'
 import DocumentsPage from './pages/DocumentsPage'
 import FilesPage from './pages/FilesPage'
@@ -44,6 +45,7 @@ export type Route =
   | { name: 'education' }
   | { name: 'experience' }
   | { name: 'skills' }
+  | { name: 'gpa' }
   | { name: 'awards' }
   | { name: 'documents' }
   | { name: 'files'; category?: FileCategory }
@@ -58,6 +60,7 @@ const PAGE_TITLE: Record<Exclude<Route['name'], 'module'>, string> = {
   education: '教育经历',
   experience: '工作与项目',
   skills: '技能',
+  gpa: '成绩与绩点',
   awards: '荣誉奖项',
   documents: '证件管理',
   files: '文件库',
@@ -114,6 +117,7 @@ function Sidebar({
         { label: '教育经历', icon: GraduationCap, route: { name: 'education' }, countKey: 'education' },
         { label: '工作与项目', icon: Briefcase, route: { name: 'experience' }, countKey: 'experience' },
         { label: '技能', icon: Sparkles, route: { name: 'skills' }, countKey: 'skills' },
+        { label: '成绩与绩点', icon: GraduationCap, route: { name: 'gpa' }, countKey: 'courses' },
       ],
     },
     {
@@ -230,6 +234,8 @@ function SearchPalette({
       navigate({ name: 'experience' })
     } else if (hit.kind === 'skill') {
       navigate({ name: 'skills' })
+    } else if (hit.kind === 'course') {
+      navigate({ name: 'gpa' })
     } else if (hit.kind === 'award') {
       navigate({ name: 'awards' })
     } else if (hit.kind === 'document') {
@@ -322,6 +328,7 @@ function Shell() {
       awards: data.awards.length,
       documents: data.documents.length,
       files: data.files.length,
+      courses: data.courses.length,
     }
     for (const record of data.records) {
       result[record.moduleId] = (result[record.moduleId] ?? 0) + 1
@@ -383,6 +390,7 @@ function Shell() {
           {route.name === 'education' && <EducationPage />}
           {route.name === 'experience' && <ExperiencePage />}
           {route.name === 'skills' && <SkillsPage />}
+          {route.name === 'gpa' && <GpaPage />}
           {route.name === 'awards' && <AwardsPage onOpenFile={setPreview} />}
           {route.name === 'documents' && <DocumentsPage onOpenFile={setPreview} />}
           {route.name === 'files' && (

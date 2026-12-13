@@ -4,7 +4,9 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'elect
 import type { ArchiveData, CollectionKey, FileCategory, FileUpdateInput, Snapshot } from '../shared/types'
 import { CHANNELS, type BackupEntry, type FileFilterOption, type Settings } from '../shared/ipc'
 import {
+  clearCourses,
   loadData,
+  removeCourse,
   removeItem,
   removeModule,
   removeRecord,
@@ -12,12 +14,19 @@ import {
   saveData,
   saveFieldDefs,
   saveLibrary,
+  setCoursesIncluded,
   setProfile,
   upsertItem,
   upsertModule,
   upsertRecord,
   type VaultPaths,
 } from './core/store'
+import {
+  buildCoursesExport,
+  mergeCourses,
+  parseCourseFile,
+  parseCoursesJson,
+} from './core/courses'
 import {
   addFileToVault,
   applyFileUpdate,
@@ -173,6 +182,87 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.removeRecord, (_event, id: string) =>
     wrapResult<Snapshot>(() => {
       removeRecord(data, id)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.importCourses, () =>
+    wrapResult(async () => {
+      const result = await dialog.showOpenDialog({
+        title: '选择成绩单 CSV（可多选）',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: '成绩单 (CSV)', extensions: ['csv'] }],
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return { snapshot: snapshot(), summaries: [] }
+      }
+
+      const summaries = []
+      for (const filePath of result.filePaths) {
+        const parsed = parseCourseFile(filePath)
+        const merged = mergeCourses(data.courses, parsed, path.basename(filePath))
+        data.courses = merged.courses
+        summaries.push(merged.summary)
+      }
+      return { snapshot: persist(), summaries }
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.exportCoursesJson, () =>
+    wrapResult<string | null>(async () => {
+      if (data.courses.length === 0) throw new Error('还没有成绩数据可以导出')
+      const result = await dialog.showSaveDialog({
+        title: '导出成绩数据',
+        defaultPath: path.join(app.getPath('documents'), 'personal-archive-courses.json'),
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      })
+      if (result.canceled || !result.filePath) return null
+      fs.mkdirSync(path.dirname(result.filePath), { recursive: true })
+      fs.writeFileSync(
+        result.filePath,
+        JSON.stringify(buildCoursesExport(data.courses), null, 2),
+        'utf8',
+      )
+      return result.filePath
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.importCoursesJson, () =>
+    wrapResult(async () => {
+      const result = await dialog.showOpenDialog({
+        title: '导入成绩数据（JSON）',
+        properties: ['openFile'],
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return { snapshot: snapshot(), imported: 0 }
+      }
+      const text = fs.readFileSync(result.filePaths[0], 'utf8')
+      const courses = parseCoursesJson(text)
+      const merged = mergeCourses(data.courses, courses, path.basename(result.filePaths[0]))
+      data.courses = merged.courses
+      const imported = merged.summary.added + merged.summary.updated
+      return { snapshot: persist(), imported }
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.setCoursesIncluded, (_event, ids: string[], included: boolean) =>
+    wrapResult<Snapshot>(() => {
+      setCoursesIncluded(data, Array.isArray(ids) ? ids : [], included === true)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.removeCourse, (_event, id: string) =>
+    wrapResult<Snapshot>(() => {
+      removeCourse(data, id)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.clearCourses, () =>
+    wrapResult<Snapshot>(() => {
+      clearCourses(data)
       return persist()
     }),
   )

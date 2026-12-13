@@ -52,6 +52,13 @@ export interface ArchiveApi {
   saveRecord(record: CustomRecord): Promise<Res<Snapshot>>
   removeRecord(id: string): Promise<Res<Snapshot>>
 
+  importCourses(): Promise<Res<{ snapshot: Snapshot; summaries: Array<{ added: number; updated: number; skipped: number; file: string }> }>>
+  exportCoursesJson(): Promise<Res<string | null>>
+  importCoursesJson(): Promise<Res<{ snapshot: Snapshot; imported: number }>>
+  setCoursesIncluded(ids: string[], included: boolean): Promise<Res<Snapshot>>
+  removeCourse(id: string): Promise<Res<Snapshot>>
+  clearCourses(): Promise<Res<Snapshot>>
+
   pickFiles(): Promise<Res<string[]>>
   addFiles(paths: string[], options: FileFilterOption): Promise<Res<Snapshot>>
   updateFile(input: FileUpdateInput): Promise<Res<Snapshot>>
@@ -86,6 +93,12 @@ export const CHANNELS = {
   removeModule: 'module:remove',
   saveRecord: 'record:save',
   removeRecord: 'record:remove',
+  importCourses: 'courses:import',
+  exportCoursesJson: 'courses:export-json',
+  importCoursesJson: 'courses:import-json',
+  setCoursesIncluded: 'courses:set-included',
+  removeCourse: 'course:remove',
+  clearCourses: 'courses:clear',
   pickFiles: 'file:pick',
   addFiles: 'file:add',
   updateFile: 'file:update',

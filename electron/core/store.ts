@@ -8,6 +8,7 @@ import type {
   Award,
   BuiltinModuleKey,
   CollectionKey,
+  CourseRecord,
   CustomModule,
   CustomRecord,
   DocumentItem,
@@ -23,7 +24,7 @@ import type {
   Skill,
 } from '../../shared/types'
 
-export const DATA_VERSION = 3
+export const DATA_VERSION = 4
 
 export interface VaultPaths {
   root: string
@@ -79,6 +80,7 @@ export function emptyData(): ArchiveData {
     awards: [],
     documents: [],
     files: [],
+    courses: [],
     library: normalizeLibrary(DEFAULT_LIBRARY),
     fieldDefs: emptyFieldDefs(),
     modules: [],
@@ -232,6 +234,7 @@ export function normalizeData(input: unknown): ArchiveData {
   const educations = normalizeList<Education>(raw.educations, normalizeEducation)
   const experiences = normalizeList<Experience>(raw.experiences, normalizeExperience)
   const skills = normalizeList<Skill>(raw.skills, normalizeSkill)
+  const courses = normalizeList<CourseRecord>(raw.courses, normalizeCourse)
 
   const modules = normalizeList<CustomModule>(raw.modules, normalizeModule)
   const moduleIds = new Set(modules.map((module) => module.id))
@@ -292,6 +295,7 @@ export function normalizeData(input: unknown): ArchiveData {
     awards,
     documents,
     files,
+    courses,
     library: isObject(raw.library) ? normalizeLibrary(raw.library) : normalizeLibrary(DEFAULT_LIBRARY),
     fieldDefs,
     modules,
@@ -369,8 +373,50 @@ export function normalizeModule(input: unknown): CustomModule {
   }
 }
 
-export function normalizeRecord(input: unknown): CustomRecord {
+export function normalizeCourse(input: unknown): CourseRecord {
   const raw = isObject(input) ? input : {}
+  return {
+    id: idOf(raw),
+    term: str(raw.term) || '未知学期',
+    name: str(raw.name),
+    category: str(raw.category) || '未分类',
+    property: str(raw.property) || '-',
+    credit: toNumberOrNull(raw.credit),
+    gpa: toNumberOrNull(raw.gpa),
+    included: raw.included === true,
+    source: str(raw.source),
+    createdAt: str(raw.createdAt) || new Date().toISOString(),
+  }
+}
+
+export function upsertCourse(data: ArchiveData, input: unknown): ArchiveData {
+  const course = normalizeCourse(input)
+  const index = data.courses.findIndex((item) => item.id === course.id)
+  if (index >= 0) data.courses[index] = course
+  else data.courses.push(course)
+  return data
+}
+
+export function removeCourse(data: ArchiveData, id: string): ArchiveData {
+  data.courses = data.courses.filter((course) => course.id !== id)
+  return data
+}
+
+export function setCoursesIncluded(data: ArchiveData, ids: string[], included: boolean): ArchiveData {
+  const targets = new Set(ids)
+  for (const course of data.courses) {
+    if (!targets.has(course.id)) continue
+    course.included = included && course.credit !== null && course.gpa !== null
+  }
+  return data
+}
+
+export function clearCourses(data: ArchiveData): ArchiveData {
+  data.courses = []
+  return data
+}
+
+export function normalizeRecord(input: unknown): CustomRecord {  const raw = isObject(input) ? input : {}
   const now = new Date().toISOString()
   return {
     id: str(raw.id) || randomUUID(),
@@ -554,6 +600,12 @@ function clampLevel(value: unknown): number {
 function toSize(value: unknown): number {
   const num = Number(value)
   return Number.isFinite(num) && num > 0 ? num : 0
+}
+
+function toNumberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) ? num : null
 }
 
 function str(value: unknown): string {

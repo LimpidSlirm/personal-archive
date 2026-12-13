@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import type { FileRecord } from '../../shared/types'
 import { useArchive } from '../lib/archive'
+import { computeCourseStats } from '../../shared/gpa'
 import { formatBytes, formatDate, formatDateTime, daysUntil, sortByDateDesc, EXPERIENCE_LABEL } from '../lib/format'
 import { Avatar } from '../components/Avatar'
 import { FilePickerModal } from '../components/FilePickerModal'
@@ -54,6 +55,8 @@ export default function Dashboard({
     [data.awards],
   )
 
+  const gpaStats = useMemo(() => computeCourseStats(data.courses), [data.courses])
+
   const stats: Array<{ label: string; value: number; hint: string; route: Route }> = [
     { label: '教育经历', value: data.educations.length, hint: '学校与专业', route: { name: 'education' } },
     { label: '工作 / 项目', value: data.experiences.length, hint: '经历记录', route: { name: 'experience' } },
@@ -62,6 +65,13 @@ export default function Dashboard({
     { label: '证件', value: data.documents.length, hint: '证件与有效期', route: { name: 'documents' } },
     { label: '文件', value: data.files.length, hint: '资料库文件', route: { name: 'files' } },
   ]
+
+  const gpaCard = {
+    label: '加权 GPA',
+    value: gpaStats.weightedGpa,
+    hint: `${gpaStats.selectedCredits.toFixed(1)} 学分参与计算`,
+    route: { name: 'gpa' } as Route,
+  }
 
   return (
     <>
@@ -110,6 +120,15 @@ export default function Dashboard({
             <span className="hint">{stat.hint}</span>
           </div>
         ))}
+        <div className="card kpi" key={gpaCard.label} onClick={() => navigate(gpaCard.route)}>
+          <span className="label">{gpaCard.label}</span>
+          <span className="value">
+            {data.courses.length ? gpaCard.value.toFixed(4) : '—'}
+          </span>
+          <span className="hint">
+            {data.courses.length ? gpaCard.hint : '导入成绩单后显示'}
+          </span>
+        </div>
       </div>
 
       {expiring.length ? (

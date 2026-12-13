@@ -20,6 +20,13 @@ const api: ArchiveApi = {
   saveRecord: (record) => ipcRenderer.invoke(CHANNELS.saveRecord, record),
   removeRecord: (id) => ipcRenderer.invoke(CHANNELS.removeRecord, id),
 
+  importCourses: () => ipcRenderer.invoke(CHANNELS.importCourses),
+  exportCoursesJson: () => ipcRenderer.invoke(CHANNELS.exportCoursesJson),
+  importCoursesJson: () => ipcRenderer.invoke(CHANNELS.importCoursesJson),
+  setCoursesIncluded: (ids, included) => ipcRenderer.invoke(CHANNELS.setCoursesIncluded, ids, included),
+  removeCourse: (id) => ipcRenderer.invoke(CHANNELS.removeCourse, id),
+  clearCourses: () => ipcRenderer.invoke(CHANNELS.clearCourses),
+
   pickFiles: () => ipcRenderer.invoke(CHANNELS.pickFiles),
   addFiles: (paths, options) => ipcRenderer.invoke(CHANNELS.addFiles, paths, options),
   updateFile: (input) => ipcRenderer.invoke(CHANNELS.updateFile, input),

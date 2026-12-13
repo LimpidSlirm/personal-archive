@@ -9,6 +9,7 @@ export const KIND_LABEL: Record<SearchKind, string> = {
   award: '荣誉',
   document: '证件',
   file: '文件',
+  course: '课程',
   custom: '自定',
 }
 
@@ -107,6 +108,23 @@ export function buildIndex(data: ArchiveData): SearchHit[] {
       title: item.originalName,
       subtitle: [item.category, ...item.tags].filter(Boolean).join(' · '),
       body: [item.note, extraText(fieldDefs.files, item.extra)].filter(Boolean).join(' '),
+    })
+  }
+
+  for (const course of data.courses) {
+    hits.push({
+      kind: 'course',
+      id: course.id,
+      title: course.name,
+      subtitle: [
+        course.term,
+        course.category,
+        course.credit === null ? '' : `${course.credit} 学分`,
+        course.gpa === null ? '' : `绩点 ${course.gpa}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      body: course.property,
     })
   }
 

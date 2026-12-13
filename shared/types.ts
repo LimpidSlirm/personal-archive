@@ -121,6 +121,19 @@ export interface DocumentItem {
 
 export type FileCategory = string
 
+export interface CourseRecord {
+  id: string
+  term: string
+  name: string
+  category: string
+  property: string
+  credit: number | null
+  gpa: number | null
+  included: boolean
+  source: string
+  createdAt: string
+}
+
 export interface FileRecord {
   id: string
   originalName: string
@@ -146,6 +159,7 @@ export interface ArchiveData {
   awards: Award[]
   documents: DocumentItem[]
   files: FileRecord[]
+  courses: CourseRecord[]
   library: Library
   fieldDefs: Record<BuiltinModuleKey, FieldDef[]>
   modules: CustomModule[]
@@ -188,6 +202,7 @@ export type SearchKind =
   | 'award'
   | 'document'
   | 'file'
+  | 'course'
   | 'custom'
 
 export interface SearchHit {
