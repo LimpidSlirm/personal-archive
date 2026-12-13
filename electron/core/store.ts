@@ -108,6 +108,16 @@ export function loadData(paths: VaultPaths): ArchiveData {
   }
   try {
     const raw: unknown = JSON.parse(fs.readFileSync(paths.dataFile, 'utf8'))
+    const version = isObject(raw) && typeof raw.version === 'number' ? raw.version : 0
+    if (version > DATA_VERSION) {
+      // 旧程序打开新版本写的数据时，先留一份副本，避免保存时丢掉不认识的字段
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      try {
+        fs.copyFileSync(paths.dataFile, `${paths.dataFile}.v${version}-backup-${stamp}`)
+      } catch {
+        // 备份失败不阻塞启动
+      }
+    }
     return normalizeData(raw)
   } catch {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')

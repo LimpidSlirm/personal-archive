@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
+  DATA_VERSION,
   emptyData,
   loadData,
   normalizeData,
@@ -196,6 +197,60 @@ test('round-trips data through JSON export and import', () => {
   const imported = loadData(otherVault)
   assert.equal(imported.profile.fullName, '导出测试')
   assert.equal(imported.educations[0].school, '某某大学')
+})
+
+test('loads data written by an older version without losing entries', () => {
+  const vault = resolveVault(tempDir())
+  const legacy = {
+    version: 2,
+    profile: { fullName: '林墨', phone: '13800001234' },
+    educations: [{ id: 'e1', school: '华东理工大学', major: '自动化', startDate: '2023-09' }],
+    experiences: [{ id: 'x1', org: '智能车竞赛', role: '视觉', startDate: '2026-03' }],
+    skills: [{ id: 's1', name: '嵌入式 C', level: 4 }],
+    awards: [{ id: 'a1', title: '华东赛区二等奖', date: '2026-08' }],
+    documents: [{ id: 'd1', title: '居民身份证', type: '身份证' }],
+    files: [
+      {
+        id: 'f1',
+        originalName: 'a.png',
+        relPath: 'files/2026/12/a.png',
+        category: '证件照',
+        tags: ['测试'],
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+  }
+  fs.writeFileSync(vault.dataFile, JSON.stringify(legacy), 'utf8')
+
+  const data = loadData(vault)
+  assert.equal(data.version, DATA_VERSION)
+  assert.equal(data.profile.fullName, '林墨')
+  assert.equal(data.educations[0].school, '华东理工大学')
+  assert.equal(data.experiences[0].org, '智能车竞赛')
+  assert.equal(data.skills[0].name, '嵌入式 C')
+  assert.equal(data.awards[0].title, '华东赛区二等奖')
+  assert.equal(data.documents[0].title, '居民身份证')
+  assert.equal(data.files[0].tags[0], '测试')
+
+  // 新版本才有的结构自动补齐，不影响旧记录
+  assert.deepEqual(data.courses, [])
+  assert.equal(data.library.fileCategories.length > 0, true)
+  assert.deepEqual(data.modules, [])
+  assert.deepEqual(data.educations[0].extra, {})
+})
+
+test('keeps a safety copy when the data file was written by a newer version', () => {
+  const vault = resolveVault(tempDir())
+  const newer = { version: DATA_VERSION + 5, profile: { fullName: '未来版本' }, unknownField: { a: 1 } }
+  fs.writeFileSync(vault.dataFile, JSON.stringify(newer), 'utf8')
+
+  const data = loadData(vault)
+  assert.equal(data.profile.fullName, '未来版本')
+
+  const copies = fs.readdirSync(vault.root).filter((name) => name.includes(`.v${DATA_VERSION + 5}-backup-`))
+  assert.equal(copies.length, 1)
+  const backup = JSON.parse(fs.readFileSync(path.join(vault.root, copies[0]), 'utf8'))
+  assert.deepEqual(backup.unknownField, { a: 1 })
 })
 
 test('recovers from a corrupt data file instead of crashing', () => {
