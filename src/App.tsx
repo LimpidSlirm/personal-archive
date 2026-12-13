@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
   Briefcase,
+  Building2,
   FilePlus2,
   FolderOpen,
   GitBranch,
   GraduationCap,
   IdCard,
+  Languages,
   LayoutDashboard,
   Layers,
   Moon,
@@ -29,6 +31,8 @@ import ProfilePage from './pages/ProfilePage'
 import EducationPage from './pages/EducationPage'
 import ExperiencePage from './pages/ExperiencePage'
 import SkillsPage from './pages/SkillsPage'
+import StudentWorkPage from './pages/StudentWorkPage'
+import EnglishTestsPage from './pages/EnglishTestsPage'
 import GpaPage from './pages/GpaPage'
 import AwardsPage from './pages/AwardsPage'
 import DocumentsPage from './pages/DocumentsPage'
@@ -45,6 +49,8 @@ export type Route =
   | { name: 'education' }
   | { name: 'experience' }
   | { name: 'skills' }
+  | { name: 'studentWork' }
+  | { name: 'englishTests' }
   | { name: 'gpa' }
   | { name: 'awards' }
   | { name: 'documents' }
@@ -60,6 +66,8 @@ const PAGE_TITLE: Record<Exclude<Route['name'], 'module'>, string> = {
   education: '教育经历',
   experience: '工作与项目',
   skills: '技能',
+  studentWork: '学生工作经历',
+  englishTests: '四六级成绩',
   gpa: '成绩与绩点',
   awards: '荣誉奖项',
   documents: '证件管理',
@@ -116,6 +124,7 @@ function Sidebar({
         { label: '个人资料', icon: UserRound, route: { name: 'profile' } },
         { label: '教育经历', icon: GraduationCap, route: { name: 'education' }, countKey: 'education' },
         { label: '工作与项目', icon: Briefcase, route: { name: 'experience' }, countKey: 'experience' },
+        { label: '学生工作经历', icon: Building2, route: { name: 'studentWork' }, countKey: 'studentWork' },
         { label: '技能', icon: Sparkles, route: { name: 'skills' }, countKey: 'skills' },
         { label: '成绩与绩点', icon: GraduationCap, route: { name: 'gpa' }, countKey: 'courses' },
       ],
@@ -125,6 +134,7 @@ function Sidebar({
       items: [
         { label: '荣誉奖项', icon: Trophy, route: { name: 'awards' }, countKey: 'awards' },
         { label: '证件管理', icon: IdCard, route: { name: 'documents' }, countKey: 'documents' },
+        { label: '四六级成绩', icon: Languages, route: { name: 'englishTests' }, countKey: 'englishTests' },
         { label: '文件库', icon: FolderOpen, route: { name: 'files' }, countKey: 'files' },
       ],
     },
@@ -240,6 +250,10 @@ function SearchPalette({
       navigate({ name: 'awards' })
     } else if (hit.kind === 'document') {
       navigate({ name: 'documents' })
+    } else if (hit.kind === 'studentWork') {
+      navigate({ name: 'studentWork' })
+    } else if (hit.kind === 'englishTest') {
+      navigate({ name: 'englishTests' })
     }
     onClose()
   }
@@ -327,6 +341,8 @@ function Shell() {
       skills: data.skills.length,
       awards: data.awards.length,
       documents: data.documents.length,
+      studentWork: data.studentWorks.length,
+      englishTests: data.englishTests.length,
       files: data.files.length,
       courses: data.courses.length,
     }
@@ -390,6 +406,8 @@ function Shell() {
           {route.name === 'education' && <EducationPage />}
           {route.name === 'experience' && <ExperiencePage />}
           {route.name === 'skills' && <SkillsPage />}
+          {route.name === 'studentWork' && <StudentWorkPage onOpenFile={setPreview} />}
+          {route.name === 'englishTests' && <EnglishTestsPage onOpenFile={setPreview} />}
           {route.name === 'gpa' && <GpaPage />}
           {route.name === 'awards' && <AwardsPage onOpenFile={setPreview} />}
           {route.name === 'documents' && <DocumentsPage onOpenFile={setPreview} />}

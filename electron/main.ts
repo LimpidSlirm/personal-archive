@@ -470,6 +470,11 @@ function createWindow(): void {
   })
 }
 
+if (process.env.ARCHIVE_VAULT_PATH) {
+  // 开发/测试隔离：独立 userData，避免与正在运行的真实实例抢单实例锁
+  app.setPath('userData', path.join(app.getPath('temp'), 'personal-archive-dev'))
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {

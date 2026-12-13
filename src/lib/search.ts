@@ -8,6 +8,8 @@ export const KIND_LABEL: Record<SearchKind, string> = {
   skill: '技能',
   award: '荣誉',
   document: '证件',
+  studentWork: '学生工作',
+  englishTest: '四六级',
   file: '文件',
   course: '课程',
   custom: '自定',
@@ -101,8 +103,27 @@ export function buildIndex(data: ArchiveData): SearchHit[] {
     })
   }
 
-  for (const item of data.files) {
+  for (const item of data.studentWorks) {
     hits.push({
+      kind: 'studentWork',
+      id: item.id,
+      title: `${item.org}${item.role ? ` · ${item.role}` : ''}`,
+      subtitle: `${formatDate(item.startDate)} - ${formatDate(item.endDate) || '至今'}`,
+      body: [item.description, extraText(fieldDefs.studentWorks, item.extra)].filter(Boolean).join(' '),
+    })
+  }
+
+  for (const item of data.englishTests) {
+    hits.push({
+      kind: 'englishTest',
+      id: item.id,
+      title: `${item.type === 'CET-6' ? 'CET-6 六级' : 'CET-4 四级'}${item.score === null ? '' : ` · ${item.score} 分`}`,
+      subtitle: [formatDate(item.examDate), item.ticketNumber].filter(Boolean).join(' · '),
+      body: [item.note, extraText(fieldDefs.englishTests, item.extra)].filter(Boolean).join(' '),
+    })
+  }
+
+  for (const item of data.files) {    hits.push({
       kind: 'file',
       id: item.id,
       title: item.originalName,

@@ -142,6 +142,8 @@ export function detachFileReferences(data: ArchiveData, fileId: string): Archive
     ...data.skills,
     ...data.awards,
     ...data.documents,
+    ...data.studentWorks,
+    ...data.englishTests,
     ...data.files,
     ...data.records,
   ]
@@ -152,6 +154,12 @@ export function detachFileReferences(data: ArchiveData, fileId: string): Archive
   }
   for (const document of data.documents) {
     if (document.fileId === fileId) document.fileId = ''
+  }
+  for (const item of data.studentWorks) {
+    if (item.fileId === fileId) item.fileId = ''
+  }
+  for (const item of data.englishTests) {
+    if (item.fileId === fileId) item.fileId = ''
   }
   return data
 }

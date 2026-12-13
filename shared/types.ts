@@ -24,6 +24,8 @@ export type BuiltinModuleKey =
   | 'skills'
   | 'awards'
   | 'documents'
+  | 'studentWorks'
+  | 'englishTests'
   | 'files'
 
 export interface CustomModule {
@@ -104,6 +106,33 @@ export interface Award {
   extra: ExtraValues
 }
 
+export interface StudentWork {
+  id: string
+  org: string
+  role: string
+  startDate: string
+  endDate: string
+  description: string
+  fileId: string
+  extra: ExtraValues
+}
+
+export type EnglishTestType = 'CET-4' | 'CET-6'
+
+export interface EnglishTest {
+  id: string
+  type: EnglishTestType
+  score: number | null
+  listening: number | null
+  reading: number | null
+  writing: number | null
+  examDate: string
+  ticketNumber: string
+  fileId: string
+  note: string
+  extra: ExtraValues
+}
+
 export type DocumentType = string
 
 export interface DocumentItem {
@@ -158,6 +187,8 @@ export interface ArchiveData {
   skills: Skill[]
   awards: Award[]
   documents: DocumentItem[]
+  studentWorks: StudentWork[]
+  englishTests: EnglishTest[]
   files: FileRecord[]
   courses: CourseRecord[]
   library: Library
@@ -166,7 +197,14 @@ export interface ArchiveData {
   records: CustomRecord[]
 }
 
-export type CollectionKey = 'educations' | 'experiences' | 'skills' | 'awards' | 'documents'
+export type CollectionKey =
+  | 'educations'
+  | 'experiences'
+  | 'skills'
+  | 'awards'
+  | 'documents'
+  | 'studentWorks'
+  | 'englishTests'
 
 export interface Snapshot {
   data: ArchiveData
@@ -201,6 +239,8 @@ export type SearchKind =
   | 'skill'
   | 'award'
   | 'document'
+  | 'studentWork'
+  | 'englishTest'
   | 'file'
   | 'course'
   | 'custom'

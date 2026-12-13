@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Award, Briefcase, FileText, GitBranch, GraduationCap, IdCard, Layers } from 'lucide-react'
+import { Award, Briefcase, Building2, FileText, GitBranch, GraduationCap, IdCard, Languages, Layers } from 'lucide-react'
 import type { FieldDef, FileRecord } from '../../shared/types'
 import { useArchive } from '../lib/archive'
 import { formatDate, yearOf, EXPERIENCE_LABEL } from '../lib/format'
 import { EmptyState, PageHead } from '../components/ui'
 
-type Kind = 'education' | 'experience' | 'award' | 'document' | 'file' | 'custom'
+type Kind = 'education' | 'experience' | 'studentWork' | 'award' | 'document' | 'englishTest' | 'file' | 'custom'
 
 interface Event {
   id: string
@@ -22,6 +22,8 @@ const KIND_META: Record<Kind, { label: string; icon: typeof GitBranch }> = {
   experience: { label: '经历', icon: Briefcase },
   award: { label: '荣誉', icon: Award },
   document: { label: '证件', icon: IdCard },
+  studentWork: { label: '学生工作', icon: Building2 },
+  englishTest: { label: '四六级', icon: Languages },
   file: { label: '文件', icon: FileText },
   custom: { label: '自定', icon: Layers },
 }
@@ -97,6 +99,40 @@ export default function TimelinePage({ onOpenFile }: { onOpenFile: (file: FileRe
         extra: item.extra,
       })),
     )
+
+    for (const item of data.studentWorks) {
+      list.push({
+        id: item.id,
+        kind: 'studentWork',
+        date: item.startDate,
+        title: `${item.org}${item.role ? ` · ${item.role}` : ''}`,
+        subtitle: '学生工作',
+        description: item.description,
+        fileId: item.fileId || undefined,
+      })
+    }
+    pushExtraDates(
+      'studentWork',
+      data.fieldDefs.studentWorks,
+      data.studentWorks.map((item) => ({
+        id: item.id,
+        title: item.org,
+        subtitle: item.role,
+        extra: item.extra,
+      })),
+    )
+
+    for (const item of data.englishTests) {
+      list.push({
+        id: item.id,
+        kind: 'englishTest',
+        date: item.examDate,
+        title: `${item.type === 'CET-6' ? 'CET-6 六级' : 'CET-4 四级'}${item.score === null ? '' : ` ${item.score} 分`}`,
+        subtitle: item.ticketNumber,
+        description: item.note,
+        fileId: item.fileId || undefined,
+      })
+    }
 
     for (const item of data.awards) {
       list.push({

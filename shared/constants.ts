@@ -19,11 +19,20 @@ export const FIELD_TYPES: Array<{ value: FieldType; label: string }> = [
 export const BUILTIN_MODULES: Array<{ key: BuiltinModuleKey; label: string }> = [
   { key: 'educations', label: '教育经历' },
   { key: 'experiences', label: '工作与项目' },
+  { key: 'studentWorks', label: '学生工作经历' },
   { key: 'skills', label: '技能' },
   { key: 'awards', label: '荣誉奖项' },
   { key: 'documents', label: '证件管理' },
+  { key: 'englishTests', label: '四六级成绩' },
   { key: 'files', label: '文件库' },
 ]
+
+export const ENGLISH_TEST_TYPES = [
+  { value: 'CET-4', label: 'CET-4 四级' },
+  { value: 'CET-6', label: 'CET-6 六级' },
+] as const
+
+export const CET_PASS_SCORE = 425
 
 export const EXPERIENCE_KINDS = [
   { value: 'work', label: '工作' },

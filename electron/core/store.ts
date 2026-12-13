@@ -13,6 +13,7 @@ import type {
   CustomRecord,
   DocumentItem,
   Education,
+  EnglishTest,
   Experience,
   ExperienceKind,
   ExtraValues,
@@ -22,6 +23,7 @@ import type {
   Library,
   Profile,
   Skill,
+  StudentWork,
 } from '../../shared/types'
 
 export const DATA_VERSION = 4
@@ -36,9 +38,11 @@ export interface VaultPaths {
 export const BUILTIN_MODULE_KEYS: BuiltinModuleKey[] = [
   'educations',
   'experiences',
+  'studentWorks',
   'skills',
   'awards',
   'documents',
+  'englishTests',
   'files',
 ]
 
@@ -79,6 +83,8 @@ export function emptyData(): ArchiveData {
     skills: [],
     awards: [],
     documents: [],
+    studentWorks: [],
+    englishTests: [],
     files: [],
     courses: [],
     library: normalizeLibrary(DEFAULT_LIBRARY),
@@ -92,9 +98,11 @@ function emptyFieldDefs(): Record<BuiltinModuleKey, FieldDef[]> {
   return {
     educations: [],
     experiences: [],
+    studentWorks: [],
     skills: [],
     awards: [],
     documents: [],
+    englishTests: [],
     files: [],
   }
 }
@@ -353,7 +361,16 @@ export function normalizeData(input: unknown): ArchiveData {
   const educations = normalizeList<Education>(raw.educations, normalizeEducation)
   const experiences = normalizeList<Experience>(raw.experiences, normalizeExperience)
   const skills = normalizeList<Skill>(raw.skills, normalizeSkill)
+  const studentWorks = normalizeList<StudentWork>(raw.studentWorks, normalizeStudentWork)
+  const englishTests = normalizeList<EnglishTest>(raw.englishTests, normalizeEnglishTest)
   const courses = normalizeList<CourseRecord>(raw.courses, normalizeCourse)
+
+  for (const item of studentWorks) {
+    if (item.fileId && !fileIds.has(item.fileId)) item.fileId = ''
+  }
+  for (const item of englishTests) {
+    if (item.fileId && !fileIds.has(item.fileId)) item.fileId = ''
+  }
 
   const modules = normalizeList<CustomModule>(raw.modules, normalizeModule)
   const moduleIds = new Set(modules.map((module) => module.id))
@@ -385,6 +402,8 @@ export function normalizeData(input: unknown): ArchiveData {
   dropMissingFiles(fieldDefs.skills, skills)
   dropMissingFiles(fieldDefs.awards, awards)
   dropMissingFiles(fieldDefs.documents, documents)
+  dropMissingFiles(fieldDefs.studentWorks, studentWorks)
+  dropMissingFiles(fieldDefs.englishTests, englishTests)
   dropMissingFiles(fieldDefs.files, files)
   for (const record of records) {
     const module = modules.find((item) => item.id === record.moduleId)
@@ -399,6 +418,8 @@ export function normalizeData(input: unknown): ArchiveData {
   canonicalizeAll(fieldDefs.skills, skills)
   canonicalizeAll(fieldDefs.awards, awards)
   canonicalizeAll(fieldDefs.documents, documents)
+  canonicalizeAll(fieldDefs.studentWorks, studentWorks)
+  canonicalizeAll(fieldDefs.englishTests, englishTests)
   canonicalizeAll(fieldDefs.files, files)
   for (const record of records) {
     const module = modules.find((item) => item.id === record.moduleId)
@@ -413,6 +434,8 @@ export function normalizeData(input: unknown): ArchiveData {
     skills,
     awards,
     documents,
+    studentWorks,
+    englishTests,
     files,
     courses,
     library: isObject(raw.library) ? normalizeLibrary(raw.library) : normalizeLibrary(DEFAULT_LIBRARY),
@@ -422,7 +445,7 @@ export function normalizeData(input: unknown): ArchiveData {
   }
 }
 
-export type AnyItem = Education | Experience | Skill | Award | DocumentItem
+export type AnyItem = Education | Experience | Skill | Award | DocumentItem | StudentWork | EnglishTest
 
 export function normalizeItem(key: CollectionKey, input: unknown): AnyItem {
   switch (key) {
@@ -436,6 +459,10 @@ export function normalizeItem(key: CollectionKey, input: unknown): AnyItem {
       return normalizeAward(input)
     case 'documents':
       return normalizeDocument(input)
+    case 'studentWorks':
+      return normalizeStudentWork(input)
+    case 'englishTests':
+      return normalizeEnglishTest(input)
   }
 }
 
@@ -660,8 +687,40 @@ function normalizeDocument(input: unknown): DocumentItem {
   }
 }
 
-export function normalizeFile(input: unknown): FileRecord {
+function normalizeStudentWork(input: unknown): StudentWork {
   const raw = isObject(input) ? input : {}
+  return {
+    id: idOf(raw),
+    org: str(raw.org),
+    role: str(raw.role),
+    startDate: normalizeDateInput(str(raw.startDate)),
+    endDate: normalizeDateInput(str(raw.endDate)),
+    description: str(raw.description),
+    fileId: str(raw.fileId),
+    extra: normalizeExtra(raw.extra),
+  }
+}
+
+function normalizeEnglishTest(input: unknown): EnglishTest {
+  const raw = isObject(input) ? input : {}
+  const type = str(raw.type).toUpperCase().replace(/\s/g, '')
+  const normalizedType = type === 'CET-6' || type === '六级' || type === 'CET6' ? 'CET-6' : 'CET-4'
+  return {
+    id: idOf(raw),
+    type: normalizedType,
+    score: toNumberOrNull(raw.score),
+    listening: toNumberOrNull(raw.listening),
+    reading: toNumberOrNull(raw.reading),
+    writing: toNumberOrNull(raw.writing),
+    examDate: normalizeDateInput(str(raw.examDate)),
+    ticketNumber: str(raw.ticketNumber),
+    fileId: str(raw.fileId),
+    note: str(raw.note),
+    extra: normalizeExtra(raw.extra),
+  }
+}
+
+export function normalizeFile(input: unknown): FileRecord {  const raw = isObject(input) ? input : {}
   return {
     id: idOf(raw),
     originalName: str(raw.originalName),

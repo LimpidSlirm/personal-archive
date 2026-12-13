@@ -63,6 +63,8 @@ export default function Dashboard({
     { label: '技能', value: data.skills.length, hint: '能力清单', route: { name: 'skills' } },
     { label: '荣誉奖项', value: data.awards.length, hint: '获奖记录', route: { name: 'awards' } },
     { label: '证件', value: data.documents.length, hint: '证件与有效期', route: { name: 'documents' } },
+    { label: '学生工作', value: data.studentWorks.length, hint: '任职与证明', route: { name: 'studentWork' } },
+    { label: '四六级', value: data.englishTests.length, hint: '历次成绩', route: { name: 'englishTests' } },
     { label: '文件', value: data.files.length, hint: '资料库文件', route: { name: 'files' } },
   ]
 

@@ -257,6 +257,54 @@ test('keeps a safety copy when the data file was written by a newer version', ()
   assert.deepEqual(backup.unknownField, { a: 1 })
 })
 
+test('keeps student work and CET records with their proofs', () => {
+  const data = emptyData()
+  upsertItem(data, 'studentWorks', {
+    org: '校学生会',
+    role: '宣传部部长',
+    startDate: '2024-09',
+    endDate: '2025-06',
+    fileId: 'proof-1',
+  })
+  upsertItem(data, 'englishTests', {
+    type: 'cet6',
+    score: 512,
+    listening: 180,
+    reading: 190,
+    writing: 142,
+    examDate: '2025-12',
+    fileId: 'proof-2',
+  })
+
+  assert.equal(data.studentWorks.length, 1)
+  assert.equal(data.studentWorks[0].startDate, '2024-09')
+  assert.equal(data.studentWorks[0].fileId, 'proof-1')
+
+  assert.equal(data.englishTests.length, 1)
+  assert.equal(data.englishTests[0].type, 'CET-6', '类型自动归一为 CET-6')
+  assert.equal(data.englishTests[0].score, 512)
+  assert.equal(data.englishTests[0].listening, 180)
+  assert.equal(data.englishTests[0].examDate, '2025-12')
+
+  upsertItem(data, 'englishTests', { ...data.englishTests[0], score: 560 })
+  assert.equal(data.englishTests.length, 1)
+  assert.equal(data.englishTests[0].score, 560)
+
+  removeItem(data, 'studentWorks', data.studentWorks[0].id)
+  assert.equal(data.studentWorks.length, 0)
+})
+
+test('drops missing proof files for student work and CET records', () => {
+  const data = normalizeData({
+    studentWorks: [{ id: 'w1', org: '社团', fileId: 'ghost' }],
+    englishTests: [{ id: 't1', type: 'CET-4', score: 480, fileId: 'ghost' }],
+    files: [],
+  })
+  assert.equal(data.studentWorks[0].fileId, '')
+  assert.equal(data.englishTests[0].fileId, '')
+  assert.equal(data.englishTests[0].score, 480)
+})
+
 test('creates throttled auto snapshots and restores them', () => {
   const vault = resolveVault(tempDir())
   const data = loadData(vault)
