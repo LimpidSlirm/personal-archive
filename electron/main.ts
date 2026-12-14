@@ -1,7 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron'
-import type { ArchiveData, CollectionKey, FileCategory, FileUpdateInput, Snapshot } from '../shared/types'
+import type {
+  ArchiveData,
+  CollectionKey,
+  FileCategory,
+  FileRecord,
+  FileUpdateInput,
+  Snapshot,
+} from '../shared/types'
 import { CHANNELS, type BackupEntry, type FileFilterOption, type Settings } from '../shared/ipc'
 import {
   clearCourses,
@@ -297,10 +304,11 @@ function registerIpc(): void {
   )
 
   ipcMain.handle(CHANNELS.addFiles, (_event, paths: string[], options: FileFilterOption) =>
-    wrapResult<Snapshot>(async () => {
+    wrapResult<{ snapshot: Snapshot; files: FileRecord[] }>(async () => {
       const list = Array.isArray(paths) ? paths : []
-      if (list.length === 0) return snapshot()
+      if (list.length === 0) return { snapshot: snapshot(), files: [] }
       const category = (options?.category ?? '其他') as FileCategory
+      const added: FileRecord[] = []
       for (const sourcePath of list) {
         const record = await addFileToVault(vault, sourcePath, {
           category,
@@ -308,8 +316,9 @@ function registerIpc(): void {
           note: options?.note,
         })
         data.files.push(record)
+        added.push(record)
       }
-      return persist()
+      return { snapshot: persist(), files: added }
     }),
   )
 

@@ -6,6 +6,7 @@ import { formatDate, yearOf, EXPERIENCE_LABEL } from '../lib/format'
 import { EmptyState, PageHead } from '../components/ui'
 
 type Kind = 'education' | 'experience' | 'studentWork' | 'award' | 'document' | 'englishTest' | 'file' | 'custom'
+type FilterKind = Exclude<Kind, 'file'>
 
 interface Event {
   id: string
@@ -30,7 +31,8 @@ const KIND_META: Record<Kind, { label: string; icon: typeof GitBranch }> = {
 
 export default function TimelinePage({ onOpenFile }: { onOpenFile: (file: FileRecord) => void }) {
   const { data, fileMap } = useArchive()
-  const [filter, setFilter] = useState<'all' | Kind>('all')
+  const [view, setView] = useState<'overview' | 'files'>('overview')
+  const [filter, setFilter] = useState<'all' | FilterKind>('all')
   const [year, setYear] = useState('all')
 
   const events = useMemo(() => {
@@ -211,17 +213,24 @@ export default function TimelinePage({ onOpenFile }: { onOpenFile: (file: FileRe
     return list.filter((event) => event.date).sort((a, b) => b.date.localeCompare(a.date))
   }, [data])
 
+  const currentEvents = useMemo(
+    () => events.filter((event) => (view === 'files' ? event.kind === 'file' : event.kind !== 'file')),
+    [events, view],
+  )
+
   const years = useMemo(() => {
-    const set = new Set(events.map((event) => yearOf(event.date)).filter((value): value is string => Boolean(value)))
+    const set = new Set(
+      currentEvents.map((event) => yearOf(event.date)).filter((value): value is string => Boolean(value)),
+    )
     return [...set].sort((a, b) => b.localeCompare(a))
-  }, [events])
+  }, [currentEvents])
 
   const visible = useMemo(
     () =>
-      events
-        .filter((event) => (filter === 'all' ? true : event.kind === filter))
+      currentEvents
+        .filter((event) => (view === 'files' || filter === 'all' ? true : event.kind === filter))
         .filter((event) => (year === 'all' ? true : yearOf(event.date) === year)),
-    [events, filter, year],
+    [currentEvents, filter, view, year],
   )
 
   const grouped = useMemo(() => {
@@ -243,21 +252,43 @@ export default function TimelinePage({ onOpenFile }: { onOpenFile: (file: FileRe
     <>
       <PageHead
         title="时间线"
-        description="把教育、经历、荣誉、证件与文件按时间串联起来，回顾整体轨迹。"
+        description="按时间回顾教育、经历、荣誉与证件；文件在独立列表中查看。"
       />
 
       <div className="filter-bar">
         <div className="segmented">
-          <button className={filter === 'all' ? 'active' : undefined} onClick={() => setFilter('all')}>
-            全部
+          <button
+            className={view === 'overview' ? 'active' : undefined}
+            onClick={() => {
+              setView('overview')
+              setYear('all')
+            }}
+          >
+            总览
           </button>
-          {(Object.keys(KIND_META) as Kind[]).map((kind) => (
-            <button key={kind} className={filter === kind ? 'active' : undefined} onClick={() => setFilter(kind)}>
-              {KIND_META[kind].label}
-              {counts[kind] ? ` ${counts[kind]}` : ''}
-            </button>
-          ))}
+          <button
+            className={view === 'files' ? 'active' : undefined}
+            onClick={() => {
+              setView('files')
+              setYear('all')
+            }}
+          >
+            文件{counts.file ? ` ${counts.file}` : ''}
+          </button>
         </div>
+        {view === 'overview' ? (
+          <div className="segmented">
+            <button className={filter === 'all' ? 'active' : undefined} onClick={() => setFilter('all')}>
+              全部
+            </button>
+            {(Object.keys(KIND_META).filter((kind) => kind !== 'file') as FilterKind[]).map((kind) => (
+              <button key={kind} className={filter === kind ? 'active' : undefined} onClick={() => setFilter(kind)}>
+                {KIND_META[kind].label}
+                {counts[kind] ? ` ${counts[kind]}` : ''}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {years.length ? (
           <select value={year} onChange={(event) => setYear(event.target.value)}>
             <option value="all">全部年份</option>
@@ -310,9 +341,13 @@ export default function TimelinePage({ onOpenFile }: { onOpenFile: (file: FileRe
       ) : (
         <div className="card">
           <EmptyState
-            icon={<GitBranch size={24} />}
-            title="时间线还是空的"
-            hint="添加教育经历、荣誉或文件后，这里会自动按时间排列。"
+            icon={view === 'files' ? <FileText size={24} /> : <GitBranch size={24} />}
+            title={view === 'files' ? '还没有文件' : '时间线还是空的'}
+            hint={
+              view === 'files'
+                ? '添加到文件库的文件会单独显示在这里。'
+                : '添加教育经历、荣誉或其他记录后，这里会自动按时间排列。'
+            }
           />
         </div>
       )}

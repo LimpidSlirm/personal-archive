@@ -6,6 +6,7 @@ import type {
   CustomRecord,
   FieldDef,
   FileCategory,
+  FileRecord,
   FileUpdateInput,
   Library,
   Profile,
@@ -62,7 +63,10 @@ export interface ArchiveApi {
   clearCourses(): Promise<Res<Snapshot>>
 
   pickFiles(): Promise<Res<string[]>>
-  addFiles(paths: string[], options: FileFilterOption): Promise<Res<Snapshot>>
+  addFiles(
+    paths: string[],
+    options: FileFilterOption,
+  ): Promise<Res<{ snapshot: Snapshot; files: FileRecord[] }>>
   updateFile(input: FileUpdateInput): Promise<Res<Snapshot>>
   removeFile(id: string): Promise<Res<Snapshot>>
   openFile(id: string): Promise<Res<void>>

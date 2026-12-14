@@ -44,7 +44,7 @@ interface ArchiveContextValue {
   setCoursesIncluded(ids: string[], included: boolean): Promise<void>
   removeCourse(id: string): Promise<void>
   clearCourses(): Promise<void>
-  addFiles(paths: string[], options: FileFilterOption): Promise<void>
+  addFiles(paths: string[], options: FileFilterOption): Promise<FileRecord[]>
   updateFile(input: FileUpdateInput): Promise<void>
   removeFile(id: string): Promise<void>
   applySnapshot(snapshot: Snapshot): void
@@ -106,7 +106,11 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
       setCoursesIncluded: (ids, included) => apply(() => window.api.setCoursesIncluded(ids, included)),
       removeCourse: (id) => apply(() => window.api.removeCourse(id)),
       clearCourses: () => apply(() => window.api.clearCourses()),
-      addFiles: (paths, options) => apply(() => window.api.addFiles(paths, options)),
+      addFiles: async (paths, options) => {
+        const result = await unwrap(window.api.addFiles(paths, options))
+        setSnapshot(result.snapshot)
+        return result.files
+      },
       updateFile: (input) => apply(() => window.api.updateFile(input)),
       removeFile: (id) => apply(() => window.api.removeFile(id)),
       applySnapshot: (next) => setSnapshot(next),

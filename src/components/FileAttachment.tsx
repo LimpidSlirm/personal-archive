@@ -68,7 +68,15 @@ export function FileAttachment({
       ) : null}
 
       {uploading ? (
-        <FilePickerModal defaultCategory={category} onClose={() => setUploading(false)} />
+        <FilePickerModal
+          defaultCategory={category}
+          singleFile
+          onFilesAdded={(files) => {
+            const file = files[0]
+            if (file) onChange(file.id)
+          }}
+          onClose={() => setUploading(false)}
+        />
       ) : null}
     </div>
   )

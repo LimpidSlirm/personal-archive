@@ -1,16 +1,20 @@
 import { useState, type DragEvent } from 'react'
 import { FilePlus2, FolderOpen, Trash2, UploadCloud } from 'lucide-react'
-import type { FileCategory } from '../../shared/types'
+import type { FileCategory, FileRecord } from '../../shared/types'
 import { useArchive } from '../lib/archive'
 import { useToast } from '../lib/toast'
 import { Modal, Field, Select, TextArea, TagsEditor } from './ui'
 
 export function FilePickerModal({
   onClose,
+  onFilesAdded,
   defaultCategory = '其他',
+  singleFile = false,
 }: {
   onClose: () => void
+  onFilesAdded?: (files: FileRecord[]) => void
   defaultCategory?: FileCategory
+  singleFile?: boolean
 }) {
   const { addFiles, data } = useArchive()
   const toast = useToast()
@@ -24,13 +28,25 @@ export function FilePickerModal({
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
 
+  const appendPaths = (selected: string[]) => {
+    if (selected.length === 0) return
+    if (singleFile && selected.length > 1) {
+      toast.notify('此附件位置一次只能添加一个文件，已保留第一个')
+    }
+    if (singleFile) {
+      setPaths(selected.slice(0, 1))
+      return
+    }
+    setPaths((current) => [...new Set([...current, ...selected])])
+  }
+
   const pick = async () => {
     try {
       const selected = await window.api.pickFiles().then((result) => {
         if (!result.ok) throw new Error(result.error)
         return result.data
       })
-      setPaths((current) => [...new Set([...current, ...selected])])
+      appendPaths(selected)
     } catch (error) {
       toast.fail(error)
     }
@@ -48,14 +64,15 @@ export function FilePickerModal({
         }
       })
       .filter(Boolean)
-    if (dropped.length) setPaths((current) => [...new Set([...current, ...dropped])])
+    if (dropped.length) appendPaths(dropped)
   }
 
   const submit = async () => {
     if (paths.length === 0) return
     setBusy(true)
     try {
-      await addFiles(paths, { category, tags, note: note.trim() })
+      const added = await addFiles(paths, { category, tags, note: note.trim() })
+      onFilesAdded?.(added)
       toast.notify(`已加入 ${paths.length} 个文件`)
       onClose()
     } catch (error) {
