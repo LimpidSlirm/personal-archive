@@ -835,6 +835,14 @@ function createWindow(): void {
   })
 }
 
+app.on('web-contents-created', (_event, contents) => {
+  if (contents.getType() !== 'webview') return
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void contents.loadURL(url)
+    return { action: 'deny' }
+  })
+})
+
 if (process.env.ARCHIVE_VAULT_PATH) {
   // 开发/测试隔离：独立 userData，避免与正在运行的真实实例抢单实例锁
   app.setPath('userData', path.join(app.getPath('temp'), 'personal-archive-dev'))

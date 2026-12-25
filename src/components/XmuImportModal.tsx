@@ -195,6 +195,7 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
             },
             src: 'https://jw.xmu.edu.cn/',
             partition: 'xmu-ehall',
+            allowpopups: '',
             style: {
               width: '100%',
               height: '560px',
