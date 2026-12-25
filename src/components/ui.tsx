@@ -7,12 +7,14 @@ export function Modal({
   footer,
   onClose,
   size = 'normal',
+  closeOnOverlay = true,
 }: {
   title: ReactNode
   children: ReactNode
   footer?: ReactNode
   onClose: () => void
   size?: 'narrow' | 'normal' | 'wide'
+  closeOnOverlay?: boolean
 }) {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -25,7 +27,10 @@ export function Modal({
   const className = size === 'narrow' ? 'modal narrow' : size === 'wide' ? 'modal wide' : 'modal'
 
   return (
-    <div className="overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div
+      className="overlay"
+      onMouseDown={(event) => closeOnOverlay && event.target === event.currentTarget && onClose()}
+    >
       <div className={className} role="dialog" aria-modal="true">
         <div className="modal-head">
           <h2>{title}</h2>

@@ -146,6 +146,7 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
     <Modal
       title={preview ? '确认导入厦大课表' : '从厦大教务导入课程表'}
       size={preview ? 'wide' : 'normal'}
+      closeOnOverlay={false}
       onClose={closeAll}
       footer={
         preview ? (
