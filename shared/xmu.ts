@@ -42,6 +42,13 @@ export interface XmuPayload {
   body: string
 }
 
+export interface XmuDomBlock {
+  weekday: number
+  startPeriod: number
+  endPeriod: number
+  lines: string[]
+}
+
 type WeekRule = Pick<XmuCourseDraft, 'startWeek' | 'endWeek' | 'weekMode' | 'customWeeks'>
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -376,6 +383,74 @@ function maxWeekOf(rule: WeekRule): number {
   return rule.endWeek
 }
 
+function finalizePreview(
+  drafts: XmuCourseDraft[],
+  semesterName: string,
+  sourceUrl: string,
+  capturedResponses: number,
+): XmuTimetablePreview | null {
+  const unique = dedupeDrafts(drafts)
+  if (unique.length === 0) return null
+  const maxWeek = Math.max(16, ...unique.map((entry) => maxWeekOf(entry)))
+  const totalWeeks = Math.min(52, maxWeek)
+  const entries = unique.map((entry) => ({
+    ...entry,
+    startWeek: Math.max(1, Math.min(entry.startWeek, totalWeeks)),
+    endWeek: Math.max(1, Math.min(entry.endWeek, totalWeeks)),
+  }))
+  return {
+    semesterName: semesterName.trim() || '厦大教务导入',
+    totalWeeks,
+    entries,
+    sourceUrl,
+    capturedResponses,
+  }
+}
+
+function looksLikeLocation(value: string): boolean {
+  return /楼|室|校区|馆|场|中心|^[A-Za-z]?\d/.test(value)
+}
+
+export function parseXmuDomBlocks(
+  blocks: XmuDomBlock[],
+  semesterName: string,
+  sourceUrl = 'https://jw.xmu.edu.cn/',
+): XmuTimetablePreview | null {
+  const drafts: XmuCourseDraft[] = []
+  for (const block of blocks) {
+    const lines = block.lines.map((line) => line.trim()).filter(Boolean)
+    if (lines.length < 2) continue
+    const weeks = parseXmuWeeks(lines[0])
+    const name = lines[1]
+    if (!weeks || !name) continue
+    const weekday = parseWeekday(block.weekday)
+    if (weekday === null) continue
+    const startPeriod = Math.max(1, Math.min(11, Math.trunc(block.startPeriod)))
+    const endPeriod = Math.max(startPeriod, Math.min(11, Math.trunc(block.endPeriod)))
+    const rest = lines.slice(2)
+    let teacher = ''
+    let location = ''
+    if (rest.length >= 2) {
+      teacher = rest[0]
+      location = rest.slice(1).join(' ')
+    } else if (rest.length === 1) {
+      if (looksLikeLocation(rest[0])) location = rest[0]
+      else teacher = rest[0]
+    }
+    drafts.push({
+      name,
+      teacher,
+      location,
+      weekday,
+      startPeriod,
+      endPeriod,
+      ...weeks,
+      note: '',
+    })
+  }
+  return finalizePreview(drafts, semesterName, sourceUrl, 0)
+}
+
 export function parseXmuPayloads(payloads: XmuPayload[]): XmuTimetablePreview | null {
   let best: { entries: XmuCourseDraft[]; url: string } | null = null
   let semesterName = ''
@@ -402,20 +477,5 @@ export function parseXmuPayloads(payloads: XmuPayload[]): XmuTimetablePreview | 
   }
 
   if (!best) return null
-
-  const maxWeek = Math.max(16, ...best.entries.map((entry) => maxWeekOf(entry)))
-  const totalWeeks = Math.min(52, maxWeek)
-  const entries = best.entries.map((entry) => ({
-    ...entry,
-    startWeek: Math.max(1, Math.min(entry.startWeek, totalWeeks)),
-    endWeek: Math.max(1, Math.min(entry.endWeek, totalWeeks)),
-  }))
-
-  return {
-    semesterName: semesterName || '厦大教务导入',
-    totalWeeks,
-    entries,
-    sourceUrl: best.url,
-    capturedResponses,
-  }
+  return finalizePreview(best.entries, semesterName, best.url, capturedResponses)
 }

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  parseXmuDomBlocks,
   parseXmuPayloads,
   parseXmuWeekBitmask,
   parseXmuWeeks,
@@ -106,6 +107,50 @@ test('parses multiple meetings from YPSJDD when structured fields are absent', (
   assert.equal(preview.entries[1].weekday, 4)
   assert.equal(preview.entries[1].startPeriod, 1)
   assert.equal(preview.entries[1].endPeriod, 2)
+})
+
+test('parses timetable blocks extracted from the XMU timetable DOM', () => {
+  const preview = parseXmuDomBlocks(
+    [
+      {
+        weekday: 1,
+        startPeriod: 1,
+        endPeriod: 2,
+        lines: ['1-16周', '数据结构与算法实验(01)', '罗锦才,周笋,林少君', '文宣楼（4号楼）B405'],
+      },
+      {
+        weekday: 3,
+        startPeriod: 3,
+        endPeriod: 4,
+        lines: ['1-15单周', '模拟电子技术(01)', '金辉宇', '学武楼（1号楼）A107'],
+      },
+      {
+        weekday: 5,
+        startPeriod: 5,
+        endPeriod: 6,
+        lines: ['1-7单周', '形势与政策（3）(27)', '胡雄', '学武楼（1号楼）C201'],
+      },
+      {
+        weekday: 2,
+        startPeriod: 9,
+        endPeriod: 11,
+        lines: ['1-16周', '数据结构与算法(01)', '周笋', '学武楼（1号楼）C107'],
+      },
+    ],
+    '2026-2027学年 秋季学期',
+  )
+  assert.ok(preview)
+  assert.equal(preview.semesterName, '2026-2027学年 秋季学期')
+  assert.equal(preview.entries.length, 4)
+  assert.equal(preview.entries[0].weekday, 1)
+  assert.equal(preview.entries[0].startPeriod, 1)
+  assert.equal(preview.entries[0].endPeriod, 2)
+  assert.equal(preview.entries[0].teacher, '罗锦才,周笋,林少君')
+  assert.equal(preview.entries[0].location, '文宣楼（4号楼）B405')
+  assert.equal(preview.entries[1].weekMode, 'odd')
+  assert.equal(preview.entries[1].endWeek, 15)
+  assert.equal(preview.entries[3].startPeriod, 9)
+  assert.equal(preview.entries[3].endPeriod, 11)
 })
 
 test('parses week text and bitmasks', () => {
