@@ -1,7 +1,13 @@
-﻿import { createElement, useRef, useState } from 'react'
-import { GraduationCap, RefreshCw } from 'lucide-react'
+﻿import { createElement, useCallback, useRef, useState } from 'react'
+import { AlertTriangle, GraduationCap, RefreshCw } from 'lucide-react'
 import { isValidPartialDate, normalizeDateInput } from '../../shared/date'
-import { formatWeekRule, formatYmd, weekdayLabel } from '../../shared/schedule'
+import {
+  findScheduleConflicts,
+  formatWeekNumbers,
+  formatWeekRule,
+  formatYmd,
+  weekdayLabel,
+} from '../../shared/schedule'
 import {
   XMU_DOM_EXTRACT_SCRIPT,
   cleanXmuCourseName,
@@ -19,6 +25,13 @@ interface XmuWebviewElement extends HTMLElement {
   reload(): void
 }
 
+const XMU_HOME_URL = 'https://jw.xmu.edu.cn/'
+let lastXmuUrl = XMU_HOME_URL
+
+function isXmuTimetableUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url) && /wdkbapp/i.test(url)
+}
+
 function mondayOfCurrentWeek(): string {
   const now = new Date()
   const day = now.getDay()
@@ -30,6 +43,21 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
   const { data, commitXmuTimetable } = useArchive()
   const toast = useToast()
   const webviewRef = useRef<XmuWebviewElement | null>(null)
+  const handleWebviewRef = useCallback((node: XmuWebviewElement | null) => {
+    webviewRef.current = node
+    if (!node) return
+    const remember = () => {
+      try {
+        const url = node.getURL()
+        if (isXmuTimetableUrl(url)) lastXmuUrl = url
+      } catch {
+        // 页面尚未加载完成时忽略
+      }
+    }
+    node.addEventListener('did-navigate', remember)
+    node.addEventListener('did-navigate-in-page', remember)
+    remember()
+  }, [])
   const [busy, setBusy] = useState<string | null>(null)
   const [preview, setPreview] = useState<XmuTimetablePreview | null>(null)
   const [semesterName, setSemesterName] = useState('')
@@ -62,7 +90,9 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
       if (blocks.length === 0) {
         throw new Error('还没有读取到课表数据，请先登录并进入「我的课表APP」，等待课表显示后再读取')
       }
-      const parsed = parseXmuDomBlocks(blocks, result?.term || '厦大教务导入', view.getURL() || 'https://jw.xmu.edu.cn/')
+      const currentUrl = view.getURL() || XMU_HOME_URL
+      if (isXmuTimetableUrl(currentUrl)) lastXmuUrl = currentUrl
+      const parsed = parseXmuDomBlocks(blocks, result?.term || '厦大教务导入', currentUrl)
       if (!parsed) throw new Error('没有识别到有效课程，请确认已进入「我的课表APP」')
       setPreview(parsed)
       if (!keepForm) {
@@ -83,6 +113,11 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
   const cleanedEntries = preview
     ? preview.entries.map((entry) => ({ ...entry, name: cleanXmuCourseName(entry.name) }))
     : []
+  const uniqueCourseCount = new Set(cleanedEntries.map((entry) => entry.name)).size
+  const conflicts = findScheduleConflicts(cleanedEntries)
+  const conflictEntries = new Set(
+    conflicts.flatMap((conflict) => [conflict.first, conflict.second]),
+  )
   const targetExisting = data.schedule.semesters.find((item) => item.name === semesterName.trim())
   const existingEntryCount = targetExisting
     ? data.schedule.entries.filter((entry) => entry.semesterId === targetExisting.id).length
@@ -155,7 +190,9 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
               disabled={busy !== null || cleanedEntries.length === 0}
               onClick={() => void doCommit()}
             >
-              {busy === 'commit' ? '正在导入…' : `导入 ${cleanedEntries.length} 条课程`}
+              {busy === 'commit'
+                ? '正在导入…'
+                : `导入 ${uniqueCourseCount} 门课程 / ${cleanedEntries.length} 条安排`}
             </button>
           </>
         ) : (
@@ -190,10 +227,8 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
         </div>
         <div className="xmu-embed-main">
           {createElement('webview', {
-            ref: (node: XmuWebviewElement | null) => {
-              webviewRef.current = node
-            },
-            src: 'https://jw.xmu.edu.cn/',
+            ref: handleWebviewRef,
+            src: lastXmuUrl,
             partition: 'xmu-ehall',
             allowpopups: '',
             style: {
@@ -212,8 +247,28 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
         <>
           <div className="alert" style={{ marginBottom: 14 }}>
             <GraduationCap size={16} />
-            <span>读取到 {cleanedEntries.length} 条课程安排，请确认学期信息后导入。</span>
+            <span>
+              识别到 {uniqueCourseCount} 门课程 / {cleanedEntries.length} 条上课安排，请确认学期信息后导入。
+            </span>
           </div>
+          {conflicts.length > 0 ? (
+            <div className="alert" style={{ marginBottom: 14 }}>
+              <AlertTriangle size={16} />
+              <span>
+                检测到 {conflicts.length} 处时间冲突：
+                {conflicts
+                  .slice(0, 5)
+                  .map(
+                    (conflict) =>
+                      `${conflict.first.name} 与 ${conflict.second.name}（${weekdayLabel(conflict.weekday)} 第 ${conflict.startPeriod}${
+                        conflict.endPeriod > conflict.startPeriod ? `-${conflict.endPeriod}` : ''
+                      } 节，第 ${formatWeekNumbers(conflict.weeks)} 周）`,
+                  )
+                  .join('；')}
+                {conflicts.length > 5 ? ' 等' : ''}
+              </span>
+            </div>
+          ) : null}
           <div className="form-grid">
             <Field label="学期名称" hint="与已有学期同名时会更新该学期">
               <TextInput value={semesterName} onChange={changeSemesterName} placeholder="例如：2026-2027 学年第一学期" />
@@ -258,9 +313,17 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
               <span>教师 / 教室</span>
             </div>
             {cleanedEntries.map((entry, index) => (
-              <div className="xmu-preview-row" key={`${entry.name}-${entry.weekday}-${entry.startPeriod}-${index}`}>
+              <div
+                className={conflictEntries.has(entry) ? 'xmu-preview-row conflict' : 'xmu-preview-row'}
+                key={`${entry.name}-${entry.weekday}-${entry.startPeriod}-${index}`}
+              >
                 <span>
                   <strong>{entry.name}</strong>
+                  {conflictEntries.has(entry) ? (
+                    <span className="badge warn" style={{ marginLeft: 6 }}>
+                      冲突
+                    </span>
+                  ) : null}
                 </span>
                 <span>
                   {weekdayLabel(entry.weekday)} 第 {entry.startPeriod}

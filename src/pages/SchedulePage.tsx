@@ -9,6 +9,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Search,
   Settings2,
   Trash2,
   Upload,
@@ -28,6 +29,7 @@ import {
   activeScheduleSemester,
   formatWeekRule,
   formatYmd,
+  groupScheduleEntries,
   nextScheduleOccurrence,
   occurrencesOnDate,
   parseCustomWeeks,
@@ -490,6 +492,8 @@ export default function SchedulePage() {
   const [periodsOpen, setPeriodsOpen] = useState(false)
   const [xmuOpen, setXmuOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const [listQuery, setListQuery] = useState('')
+  const [listWeekday, setListWeekday] = useState('all')
 
   const currentWeek = semester ? semesterWeekOn(semester) : null
   useEffect(() => {
@@ -522,6 +526,18 @@ export default function SchedulePage() {
       ),
     [semesterEntries],
   )
+  const filteredListEntries = useMemo(() => {
+    const needle = listQuery.trim().toLowerCase()
+    return sortedEntries.filter((entry) => {
+      if (listWeekday !== 'all' && entry.weekday !== Number(listWeekday)) return false
+      if (!needle) return true
+      return [entry.name, entry.teacher, entry.location, entry.note, formatWeekRule(entry)]
+        .join(' ')
+        .toLowerCase()
+        .includes(needle)
+    })
+  }, [sortedEntries, listQuery, listWeekday])
+  const groupedListEntries = useMemo(() => groupScheduleEntries(filteredListEntries), [filteredListEntries])
 
   const run = async (key: string, task: () => Promise<void>) => {
     setBusy(key)
@@ -860,59 +876,105 @@ export default function SchedulePage() {
           ) : null}
 
           {view === 'list' ? (
-            <div className="card">
-              {sortedEntries.length ? (
-                <div className="list">
-                  {sortedEntries.map((entry) => (
-                    <div className="list-row" key={entry.id}>
-                      <span className="schedule-list-color" style={{ background: entry.color }} />
-                      <div className="grow">
-                        <h3>{entry.name}</h3>
-                        <div className="meta">
-                          <span>
-                            {weekdayLabel(entry.weekday)} · {periodRangeLabel(entry, schedule.periods)}
-                          </span>
-                          <span>{formatWeekRule(entry)}</span>
-                          {entry.location ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <MapPin size={12} /> {entry.location}
-                            </span>
-                          ) : null}
-                          {entry.teacher ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <UserRound size={12} /> {entry.teacher}
-                            </span>
-                          ) : null}
-                        </div>
-                        {entry.note ? <p className="desc">{entry.note}</p> : null}
-                      </div>
-                      <div className="row-actions">
-                        <button className="icon-btn" title="编辑" onClick={() => setEditingEntry(entry)}>
-                          <Pencil size={14} />
-                        </button>
-                        <button className="icon-btn" title="删除" onClick={() => setDeletingEntry(entry)}>
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+            <>
+              <div className="filter-bar">
+                <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 360 }}>
+                  <Search
+                    size={14}
+                    className="muted"
+                    style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }}
+                  />
+                  <input
+                    type="search"
+                    value={listQuery}
+                    onChange={(event) => setListQuery(event.target.value)}
+                    placeholder="搜索课程、教师、教室…"
+                    style={{ paddingLeft: 32 }}
+                  />
                 </div>
-              ) : (
-                <EmptyState
-                  icon={<CalendarDays size={24} />}
-                  title="这个学期还没有课程"
-                  hint="添加第一门课程，或者导入 CSV / JSON 课程表。"
-                  action={
-                    <button
-                      className="btn btn-primary btn-sm"
-                      onClick={() => setEditingEntry(blankEntry(semester.id, semester.totalWeeks))}
-                    >
-                      添加课程
-                    </button>
-                  }
-                />
-              )}
-            </div>
+                <select value={listWeekday} onChange={(event) => setListWeekday(event.target.value)}>
+                  <option value="all">全部星期</option>
+                  {SCHEDULE_WEEKDAYS.map((day) => (
+                    <option key={day.value} value={String(day.value)}>
+                      {day.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="small muted" style={{ marginLeft: 'auto' }}>
+                  共 {groupedListEntries.length} 门课程 · {filteredListEntries.length} 条安排
+                </span>
+              </div>
+              <div className="card">
+                {groupedListEntries.length ? (
+                  <div className="list">
+                    {groupedListEntries.map((group) => (
+                      <div className="schedule-course-group" key={group.name}>
+                        <div className="schedule-course-head">
+                          <span className="schedule-list-color" style={{ background: group.color }} />
+                          <div className="grow">
+                            <h3>{group.name}</h3>
+                            <div className="meta">{group.entries.length} 个上课时段</div>
+                          </div>
+                        </div>
+                        <div className="schedule-course-sessions">
+                          {group.entries.map((entry) => (
+                            <div className="schedule-session-row" key={entry.id}>
+                              <div className="grow">
+                                <div className="meta">
+                                  <span>
+                                    {weekdayLabel(entry.weekday)} · {periodRangeLabel(entry, schedule.periods)}
+                                  </span>
+                                  <span>{formatWeekRule(entry)}</span>
+                                  {entry.location ? (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                      <MapPin size={12} /> {entry.location}
+                                    </span>
+                                  ) : null}
+                                  {entry.teacher ? (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                      <UserRound size={12} /> {entry.teacher}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {entry.note ? <p className="desc">{entry.note}</p> : null}
+                              </div>
+                              <div className="row-actions">
+                                <button className="icon-btn" title="编辑" onClick={() => setEditingEntry(entry)}>
+                                  <Pencil size={14} />
+                                </button>
+                                <button className="icon-btn" title="删除" onClick={() => setDeletingEntry(entry)}>
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState
+                    icon={<CalendarDays size={24} />}
+                    title={semesterEntries.length ? '没有符合条件的课程' : '这个学期还没有课程'}
+                    hint={
+                      semesterEntries.length
+                        ? '换个关键词或星期筛选试试。'
+                        : '添加第一门课程，或者导入 CSV / JSON 课程表。'
+                    }
+                    action={
+                      semesterEntries.length ? undefined : (
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => setEditingEntry(blankEntry(semester.id, semester.totalWeeks))}
+                        >
+                          添加课程
+                        </button>
+                      )
+                    }
+                  />
+                )}
+              </div>
+            </>
           ) : null}
         </>
       )}

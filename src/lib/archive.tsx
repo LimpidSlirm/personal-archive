@@ -23,7 +23,7 @@ import type {
   ScheduleSemester,
   Snapshot,
 } from '../../shared/types'
-import type { FileFilterOption, Res, ScheduleImportSummary } from '../../shared/ipc'
+import type { FileDuplicate, FileFilterOption, Res, ScheduleImportSummary } from '../../shared/ipc'
 import type { XmuImportCommit, XmuTimetablePreview, XmuWindowStatus } from '../../shared/xmu'
 import { unwrap } from './api'
 
@@ -64,7 +64,10 @@ interface ArchiveContextValue {
   commitXmuTimetable(
     input: XmuImportCommit,
   ): Promise<{ summary: ScheduleImportSummary; semesterId: string; semesterName: string }>
-  addFiles(paths: string[], options: FileFilterOption): Promise<FileRecord[]>
+  addFiles(
+    paths: string[],
+    options: FileFilterOption,
+  ): Promise<{ files: FileRecord[]; duplicates: FileDuplicate[] }>
   updateFile(input: FileUpdateInput): Promise<void>
   removeFile(id: string): Promise<void>
   applySnapshot(snapshot: Snapshot): void
@@ -159,7 +162,7 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
       addFiles: async (paths, options) => {
         const result = await unwrap(window.api.addFiles(paths, options))
         setSnapshot(result.snapshot)
-        return result.files
+        return { files: result.files, duplicates: result.duplicates }
       },
       updateFile: (input) => apply(() => window.api.updateFile(input)),
       removeFile: (id) => apply(() => window.api.removeFile(id)),

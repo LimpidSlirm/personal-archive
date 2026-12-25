@@ -322,6 +322,10 @@ function compactWeeks(weeks: number[]): string {
   return parts.join(',')
 }
 
+export function formatWeekNumbers(weeks: number[]): string {
+  return compactWeeks([...new Set(weeks)].sort((a, b) => a - b))
+}
+
 export function formatWeekRule(
   entry: Pick<ScheduleEntry, 'startWeek' | 'endWeek' | 'weekMode' | 'customWeeks'>,
 ): string {
@@ -466,6 +470,91 @@ export function occurrencesOnDate(schedule: ScheduleData, date = new Date()): Sc
 function clockMinutes(value: string): number {
   const match = /^(\d{2}):(\d{2})$/.exec(value)
   return match ? Number(match[1]) * 60 + Number(match[2]) : 0
+}
+
+export interface ScheduleCourseGroup {
+  name: string
+  color: string
+  entries: ScheduleEntry[]
+}
+
+export function groupScheduleEntries(entries: ScheduleEntry[]): ScheduleCourseGroup[] {
+  const groups = new Map<string, ScheduleEntry[]>()
+  for (const entry of entries) {
+    const name = entry.name.trim()
+    if (!name) continue
+    const list = groups.get(name) ?? []
+    list.push(entry)
+    groups.set(name, list)
+  }
+  return [...groups.entries()]
+    .map(([name, list]) => ({
+      name,
+      color: list[0]?.color ?? '#3b82f6',
+      entries: [...list].sort(
+        (a, b) =>
+          a.weekday - b.weekday ||
+          a.startPeriod - b.startPeriod ||
+          a.endPeriod - b.endPeriod ||
+          a.startWeek - b.startWeek,
+      ),
+    }))
+    .sort((a, b) => {
+      const first = a.entries[0]
+      const second = b.entries[0]
+      return (
+        (first?.weekday ?? 8) - (second?.weekday ?? 8) ||
+        (first?.startPeriod ?? 99) - (second?.startPeriod ?? 99) ||
+        a.name.localeCompare(b.name, 'zh-CN')
+      )
+    })
+}
+
+export interface ScheduleSlotLike {
+  name: string
+  weekday: number
+  startPeriod: number
+  endPeriod: number
+  startWeek: number
+  endWeek: number
+  weekMode: ScheduleWeekMode
+  customWeeks: string
+}
+
+export interface ScheduleConflict<T extends ScheduleSlotLike = ScheduleSlotLike> {
+  first: T
+  second: T
+  weekday: number
+  startPeriod: number
+  endPeriod: number
+  weeks: number[]
+}
+
+export function findScheduleConflicts<T extends ScheduleSlotLike>(entries: T[]): ScheduleConflict<T>[] {
+  const conflicts: ScheduleConflict<T>[] = []
+  for (let firstIndex = 0; firstIndex < entries.length; firstIndex += 1) {
+    const first = entries[firstIndex]
+    const firstWeeks = new Set(resolveEntryWeeks(first, 52))
+    for (let secondIndex = firstIndex + 1; secondIndex < entries.length; secondIndex += 1) {
+      const second = entries[secondIndex]
+      if (first.name === second.name) continue
+      if (first.weekday !== second.weekday) continue
+      const overlapStart = Math.max(first.startPeriod, second.startPeriod)
+      const overlapEnd = Math.min(first.endPeriod, second.endPeriod)
+      if (overlapStart > overlapEnd) continue
+      const overlapWeeks = resolveEntryWeeks(second, 52).filter((week) => firstWeeks.has(week))
+      if (overlapWeeks.length === 0) continue
+      conflicts.push({
+        first,
+        second,
+        weekday: first.weekday,
+        startPeriod: overlapStart,
+        endPeriod: overlapEnd,
+        weeks: overlapWeeks,
+      })
+    }
+  }
+  return conflicts
 }
 
 export function nextScheduleOccurrence(schedule: ScheduleData, now = new Date()): ScheduleOccurrence | null {

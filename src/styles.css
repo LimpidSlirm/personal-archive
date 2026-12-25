@@ -1628,6 +1628,82 @@ textarea {
   flex: 0 0 auto;
 }
 
+.schedule-course-group {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.schedule-course-group:last-child {
+  border-bottom: 0;
+}
+
+.schedule-course-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.schedule-course-head .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.schedule-course-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.schedule-course-head .meta {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.schedule-course-sessions {
+  margin: 10px 0 0 14px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.schedule-session-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.schedule-session-row .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.schedule-session-row .meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.schedule-session-row .desc {
+  margin: 5px 0 0;
+  color: var(--text-soft);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
+
+.schedule-session-row:hover .row-actions {
+  opacity: 1;
+}
+
 .color-swatches {
   display: flex;
   flex-wrap: wrap;
@@ -1727,6 +1803,10 @@ textarea {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.xmu-preview-row.conflict {
+  background: var(--warning-soft);
 }
 
 .xmu-preview-row strong {

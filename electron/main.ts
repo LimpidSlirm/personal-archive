@@ -22,7 +22,14 @@ import {
   type XmuPayload,
   type XmuTimetablePreview,
 } from '../shared/xmu'
-import { CHANNELS, type BackupEntry, type FileFilterOption, type ScheduleImportSummary, type Settings } from '../shared/ipc'
+import {
+  CHANNELS,
+  type BackupEntry,
+  type FileDuplicate,
+  type FileFilterOption,
+  type ScheduleImportSummary,
+  type Settings,
+} from '../shared/ipc'
 import {
   clearCourses,
   listAutoSnapshots,
@@ -70,6 +77,7 @@ import {
   fileAbsolutePath,
   findFile,
   previewDataUrl,
+  sha256File,
 } from './core/vault'
 import {
   copyVaultTo,
@@ -657,12 +665,21 @@ function registerIpc(): void {
   )
 
   ipcMain.handle(CHANNELS.addFiles, (_event, paths: string[], options: FileFilterOption) =>
-    wrapResult<{ snapshot: Snapshot; files: FileRecord[] }>(async () => {
+    wrapResult<{ snapshot: Snapshot; files: FileRecord[]; duplicates: FileDuplicate[] }>(async () => {
       const list = Array.isArray(paths) ? paths : []
-      if (list.length === 0) return { snapshot: snapshot(), files: [] }
+      if (list.length === 0) return { snapshot: snapshot(), files: [], duplicates: [] }
       const category = (options?.category ?? '其他') as FileCategory
       const added: FileRecord[] = []
+      const duplicates: FileDuplicate[] = []
+      const byHash = new Map(data.files.filter((file) => file.sha256).map((file) => [file.sha256, file]))
       for (const sourcePath of list) {
+        const sourceName = path.basename(sourcePath)
+        const hash = await sha256File(sourcePath)
+        const existing = byHash.get(hash)
+        if (existing) {
+          duplicates.push({ sourceName, existingId: existing.id, existingName: existing.originalName })
+          continue
+        }
         const record = await addFileToVault(vault, sourcePath, {
           category,
           tags: options?.tags,
@@ -670,8 +687,9 @@ function registerIpc(): void {
         })
         data.files.push(record)
         added.push(record)
+        byHash.set(record.sha256, record)
       }
-      return { snapshot: persist(), files: added }
+      return { snapshot: persist(), files: added, duplicates }
     }),
   )
 

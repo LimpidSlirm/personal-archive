@@ -12,7 +12,7 @@ import {
   Layers,
 } from 'lucide-react'
 import type { FieldDef, FileRecord } from '../../shared/types'
-import { occurrencesForEntry, weekdayLabel } from '../../shared/schedule'
+import { formatWeekRule, groupScheduleEntries, occurrencesForEntry, weekdayLabel } from '../../shared/schedule'
 import { useArchive } from '../lib/archive'
 import { formatDate, yearOf, EXPERIENCE_LABEL } from '../lib/format'
 import { EmptyState, PageHead } from '../components/ui'
@@ -204,28 +204,44 @@ export default function TimelinePage({ onOpenFile }: { onOpenFile: (file: FileRe
 
     for (const semester of data.schedule.semesters) {
       const entries = data.schedule.entries.filter((entry) => entry.semesterId === semester.id)
-      for (const entry of entries) {
-        const occurrences = occurrencesForEntry(semester, entry)
-        if (occurrences.length === 0) continue
-        const first = occurrences[0]
-        const last = occurrences[occurrences.length - 1]
-        list.push({
-          id: entry.id,
-          kind: 'schedule',
-          date: first.date,
-          title: entry.name,
-          subtitle: [
-            `课程表 · ${semester.name}`,
-            `${weekdayLabel(entry.weekday)} 第 ${entry.startPeriod}${entry.endPeriod > entry.startPeriod ? `-${entry.endPeriod}` : ''} 节`,
-          ].join(' · '),
-          description: [
-            `${first.date} 至 ${last.date}`,
+      for (const group of groupScheduleEntries(entries)) {
+        const sessions = group.entries
+          .map((entry) => {
+            const occurrences = occurrencesForEntry(semester, entry)
+            if (occurrences.length === 0) return null
+            return {
+              entry,
+              first: occurrences[0].date,
+              last: occurrences[occurrences.length - 1].date,
+            }
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null)
+        if (sessions.length === 0) continue
+        const firstDate = sessions.map((item) => item.first).sort()[0]
+        const lastDate = sessions.map((item) => item.last).sort().slice(-1)[0]
+        const sessionTexts = sessions.map(({ entry, first, last }) => {
+          const periods =
+            entry.startPeriod === entry.endPeriod
+              ? `第 ${entry.startPeriod} 节`
+              : `第 ${entry.startPeriod}-${entry.endPeriod} 节`
+          return [
+            `${weekdayLabel(entry.weekday)} ${periods}`,
+            formatWeekRule(entry),
             entry.location,
             entry.teacher,
             entry.note,
+            first === last ? first : `${first} 至 ${last}`,
           ]
             .filter(Boolean)
-            .join(' · '),
+            .join(' · ')
+        })
+        list.push({
+          id: `${semester.id}-${group.name}`,
+          kind: 'schedule',
+          date: firstDate,
+          title: group.name,
+          subtitle: `课程表 · ${semester.name} · ${sessions.length} 个时段`,
+          description: [`首次 ${firstDate} 至末次 ${lastDate}`, ...sessionTexts].join('；'),
         })
       }
     }

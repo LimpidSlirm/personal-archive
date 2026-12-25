@@ -2,7 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   XMU_PERIODS,
+  findScheduleConflicts,
+  formatWeekNumbers,
   formatWeekRule,
+  groupScheduleEntries,
   nextScheduleOccurrence,
   normalizeScheduleData,
   normalizeScheduleEntry,
@@ -248,6 +251,54 @@ test('round-trips schedule JSON and merges semesters by name when ids differ', (
   assert.equal(merged.semestersAdded, 0)
   assert.equal(merged.added, 1)
   assert.equal(local.schedule.entries[0].semesterId, 'local')
+})
+
+test('groups same-name courses and detects overlapping week conflicts', () => {
+  const entries = [
+    testEntry({ id: 'a', name: '高等数学', weekday: 1, startPeriod: 1, endPeriod: 2 }),
+    testEntry({
+      id: 'b',
+      name: '线性代数',
+      weekday: 1,
+      startPeriod: 2,
+      endPeriod: 3,
+      weekMode: 'odd',
+      startWeek: 1,
+      endWeek: 15,
+    }),
+    testEntry({ id: 'c', name: '大学英语', weekday: 2, startPeriod: 1, endPeriod: 2 }),
+    testEntry({
+      id: 'd',
+      name: '体育',
+      weekday: 1,
+      startPeriod: 1,
+      endPeriod: 2,
+      weekMode: 'even',
+      startWeek: 2,
+      endWeek: 16,
+    }),
+    testEntry({ id: 'a2', name: '高等数学', weekday: 4, startPeriod: 1, endPeriod: 2 }),
+  ]
+
+  const groups = groupScheduleEntries(entries)
+  assert.equal(groups.length, 4)
+  const math = groups.find((group) => group.name === '高等数学')!
+  assert.equal(math.entries.length, 2)
+  assert.deepEqual(math.entries.map((entry) => entry.weekday), [1, 4])
+
+  const conflicts = findScheduleConflicts(entries)
+  assert.equal(conflicts.length, 2)
+  const mathLinear = conflicts.find(
+    (conflict) => conflict.first.name === '线性代数' || conflict.second.name === '线性代数',
+  )!
+  assert.equal(mathLinear.startPeriod, 2)
+  assert.equal(mathLinear.endPeriod, 2)
+  assert.deepEqual(mathLinear.weeks, [1, 3, 5, 7, 9, 11, 13, 15])
+  const mathPe = conflicts.find(
+    (conflict) => conflict.first.name === '体育' || conflict.second.name === '体育',
+  )!
+  assert.deepEqual(mathPe.weeks, [2, 4, 6, 8, 10, 12, 14, 16])
+  assert.equal(formatWeekNumbers([1, 2, 3, 5]), '1-3,5')
 })
 
 test('normalizes imported schedule entries by semester', () => {

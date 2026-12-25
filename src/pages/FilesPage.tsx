@@ -83,8 +83,14 @@ export default function FilesPage({
       .filter(Boolean)
     if (!paths.length) return
     try {
-      await addFiles(paths, { category: category === 'all' ? '其他' : category })
-      toast.notify(`已加入 ${paths.length} 个文件`)
+      const result = await addFiles(paths, { category: category === 'all' ? '其他' : category })
+      if (result.duplicates.length > 0) {
+        toast.notify(
+          `已加入 ${result.files.length} 个文件，跳过 ${result.duplicates.length} 个重复文件`,
+        )
+      } else {
+        toast.notify(`已加入 ${result.files.length} 个文件`)
+      }
     } catch (error) {
       toast.fail(error)
     }

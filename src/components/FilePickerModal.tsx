@@ -71,9 +71,21 @@ export function FilePickerModal({
     if (paths.length === 0) return
     setBusy(true)
     try {
-      const added = await addFiles(paths, { category, tags, note: note.trim() })
-      onFilesAdded?.(added)
-      toast.notify(`已加入 ${paths.length} 个文件`)
+      const result = await addFiles(paths, { category, tags, note: note.trim() })
+      onFilesAdded?.(result.files)
+      if (result.duplicates.length > 0) {
+        const summary = result.duplicates
+          .slice(0, 3)
+          .map((item) => `${item.sourceName}（已存在：${item.existingName}）`)
+          .join('、')
+        toast.notify(
+          `已加入 ${result.files.length} 个文件，跳过 ${result.duplicates.length} 个重复文件：${summary}${
+            result.duplicates.length > 3 ? ' 等' : ''
+          }`,
+        )
+      } else {
+        toast.notify(`已加入 ${result.files.length} 个文件`)
+      }
       onClose()
     } catch (error) {
       toast.fail(error)
