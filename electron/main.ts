@@ -14,6 +14,7 @@ import type {
 import { isValidPartialDate, normalizeDateInput } from '../shared/date'
 import { normalizeScheduleEntry } from '../shared/schedule'
 import {
+  XMU_DOM_EXTRACT_SCRIPT,
   parseXmuDomBlocks,
   parseXmuPayloads,
   type XmuDomBlock,
@@ -116,80 +117,6 @@ function requireFile(id: string) {
 function xmuWindowOpen(): boolean {
   return Boolean(xmuWindow && !xmuWindow.isDestroyed())
 }
-
-const XMU_DOM_EXTRACT_SCRIPT = `(() => {
-  const dayMap = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7, 天: 7 }
-  const table = [...document.querySelectorAll('table')].find((item) => {
-    const text = item.innerText || ''
-    return text.includes('节次') && text.includes('星期')
-  })
-  if (!table) return { term: '', blocks: [] }
-
-  const headerRow = table.rows[0]
-  const days = [...(headerRow ? headerRow.cells : [])]
-    .map((cell) => {
-      const text = (cell.innerText || '').replace(/\\s+/g, '')
-      const match = /星期([一二三四五六日天])/.exec(text)
-      const rect = cell.getBoundingClientRect()
-      return match ? { weekday: dayMap[match[1]], left: rect.left, right: rect.right } : null
-    })
-    .filter(Boolean)
-  const periodRows = [...table.rows]
-    .map((row) => {
-      const cell = row.cells[0]
-      if (!cell) return null
-      const text = (cell.innerText || '').trim()
-      const match = /第\\s*(\\d+)\\s*节/.exec(text)
-      if (!match) return null
-      const rect = cell.getBoundingClientRect()
-      return { period: Number(match[1]), top: rect.top, bottom: rect.bottom }
-    })
-    .filter(Boolean)
-
-  const blocks = []
-  for (const block of table.querySelectorAll('.arrage')) {
-    const cell = block.closest('td')
-    if (!cell) continue
-    const rect = cell.getBoundingClientRect()
-    const centerX = (rect.left + rect.right) / 2
-    let day = days.find((item) => centerX >= item.left - 1 && centerX <= item.right + 1)
-    if (!day && days.length) {
-      day = [...days].sort(
-        (a, b) => Math.abs(centerX - (a.left + a.right) / 2) - Math.abs(centerX - (b.left + b.right) / 2),
-      )[0]
-    }
-    const periods = periodRows
-      .filter((item) => {
-        const centerY = (item.top + item.bottom) / 2
-        return centerY >= rect.top - 1 && centerY <= rect.bottom + 1
-      })
-      .map((item) => item.period)
-    if (!day || periods.length === 0) continue
-    const lines = [...block.children]
-      .filter((child) => child.tagName === 'DIV')
-      .map((child) => (child.innerText || '').trim())
-      .filter(Boolean)
-    if (lines.length < 2) continue
-    blocks.push({
-      weekday: day.weekday,
-      startPeriod: Math.min(...periods),
-      endPeriod: Math.max(...periods),
-      lines,
-    })
-  }
-
-  const bodyText = document.body.innerText || ''
-  const termMatch = /(\\d{4}-\\d{4}\\s*学年\\s*(?:秋季|春季|夏季)\\s*学期)/.exec(bodyText)
-  let term = termMatch ? termMatch[1].replace(/\\s+/g, ' ') : ''
-  if (!term) {
-    const englishMatch = /(Fall|Spring|Summer)\\s+semester\\s+of\\s+the\\s+(\\d{4}-\\d{4})\\s+academic\\s+year/i.exec(bodyText)
-    if (englishMatch) {
-      const season = { fall: '秋季学期', spring: '春季学期', summer: '夏季学期' }[englishMatch[1].toLowerCase()]
-      term = englishMatch[2] + '学年 ' + season
-    }
-  }
-  return { term, blocks }
-})()`
 
 async function extractXmuTimetableFromDom(): Promise<XmuTimetablePreview | null> {
   if (!xmuWindowOpen()) return null
@@ -882,6 +809,7 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: false,
       spellcheck: false,
+      webviewTag: true,
     },
   })
 
@@ -931,6 +859,7 @@ if (!app.requestSingleInstanceLock()) {
         "style-src 'self' 'unsafe-inline'",
         "script-src 'self'",
         "font-src 'self' data:",
+        "frame-src https://*.xmu.edu.cn",
         "frame-src 'self' data:",
       ].join('; ')
       session.defaultSession.webRequest.onHeadersReceived((details, callback) => {

@@ -1,11 +1,23 @@
-import { useEffect, useState } from 'react'
-import { ExternalLink, GraduationCap, RefreshCw } from 'lucide-react'
+﻿import { createElement, useRef, useState } from 'react'
+import { GraduationCap, RefreshCw } from 'lucide-react'
 import { isValidPartialDate, normalizeDateInput } from '../../shared/date'
 import { formatWeekRule, formatYmd, weekdayLabel } from '../../shared/schedule'
-import { cleanXmuCourseName, type XmuTimetablePreview } from '../../shared/xmu'
+import {
+  XMU_DOM_EXTRACT_SCRIPT,
+  cleanXmuCourseName,
+  parseXmuDomBlocks,
+  type XmuDomBlock,
+  type XmuTimetablePreview,
+} from '../../shared/xmu'
 import { useArchive } from '../lib/archive'
 import { useToast } from '../lib/toast'
 import { Field, Modal, TextInput } from './ui'
+
+interface XmuWebviewElement extends HTMLElement {
+  executeJavaScript(code: string): Promise<unknown>
+  getURL(): string
+  reload(): void
+}
 
 function mondayOfCurrentWeek(): string {
   const now = new Date()
@@ -15,17 +27,9 @@ function mondayOfCurrentWeek(): string {
 }
 
 export function XmuImportModal({ onClose }: { onClose: () => void }) {
-  const {
-    data,
-    openXmuWindow,
-    closeXmuWindow,
-    xmuWindowStatus,
-    readXmuTimetable,
-    commitXmuTimetable,
-  } = useArchive()
+  const { data, commitXmuTimetable } = useArchive()
   const toast = useToast()
-  const [windowOpen, setWindowOpen] = useState(false)
-  const [windowUrl, setWindowUrl] = useState('')
+  const webviewRef = useRef<XmuWebviewElement | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [preview, setPreview] = useState<XmuTimetablePreview | null>(null)
   const [semesterName, setSemesterName] = useState('')
@@ -33,56 +37,42 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
   const [totalWeeks, setTotalWeeks] = useState(16)
   const [replace, setReplace] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
-    const check = async () => {
-      try {
-        const status = await xmuWindowStatus()
-        if (cancelled) return
-        setWindowOpen(status.open)
-        setWindowUrl(status.url)
-      } catch {
-        // 窗口状态查询失败不影响继续操作
-      }
-    }
-    void check()
-    const timer = window.setInterval(() => void check(), 1000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [xmuWindowStatus])
-
-  const closeAll = () => {
-    void closeXmuWindow().catch(() => undefined)
-    onClose()
-  }
-
-  const doOpen = async () => {
-    setBusy('open')
-    try {
-      await openXmuWindow()
-      setWindowOpen(true)
-    } catch (error) {
-      toast.fail(error)
-    } finally {
-      setBusy(null)
-    }
+  const doReload = () => {
+    webviewRef.current?.reload()
   }
 
   const doRead = async (keepForm = false) => {
+    const view = webviewRef.current
+    if (!view) {
+      toast.fail(new Error('教务页面还没有准备好，请稍后再试'))
+      return
+    }
     setBusy('read')
     try {
-      const result = await readXmuTimetable()
-      setPreview(result)
+      let result: { term?: string; blocks?: XmuDomBlock[] }
+      try {
+        result = (await view.executeJavaScript(XMU_DOM_EXTRACT_SCRIPT)) as {
+          term?: string
+          blocks?: XmuDomBlock[]
+        }
+      } catch {
+        throw new Error('教务页面尚未加载完成，请等待页面加载后重试')
+      }
+      const blocks = Array.isArray(result?.blocks) ? result.blocks : []
+      if (blocks.length === 0) {
+        throw new Error('还没有读取到课表数据，请先登录并进入「我的课表APP」，等待课表显示后再读取')
+      }
+      const parsed = parseXmuDomBlocks(blocks, result?.term || '厦大教务导入', view.getURL() || 'https://jw.xmu.edu.cn/')
+      if (!parsed) throw new Error('没有识别到有效课程，请确认已进入「我的课表APP」')
+      setPreview(parsed)
       if (!keepForm) {
-        const existing = data.schedule.semesters.find((item) => item.name === result.semesterName)
-        setSemesterName(existing?.name ?? result.semesterName)
+        const existing = data.schedule.semesters.find((item) => item.name === parsed.semesterName)
+        setSemesterName(existing?.name ?? parsed.semesterName)
         setStartDate(existing?.startDate || mondayOfCurrentWeek())
-        setTotalWeeks(existing?.totalWeeks ?? result.totalWeeks)
+        setTotalWeeks(existing?.totalWeeks ?? parsed.totalWeeks)
         setReplace(false)
       }
-      toast.notify(`读取到 ${result.entries.length} 条课程安排`)
+      toast.notify(`读取到 ${parsed.entries.length} 条课程安排`)
     } catch (error) {
       toast.fail(error)
     } finally {
@@ -137,7 +127,7 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
       if (result.summary.updated) parts.push(`更新 ${result.summary.updated} 条`)
       if (result.summary.skipped) parts.push(`跳过 ${result.summary.skipped} 条`)
       toast.notify(`厦大课表导入完成：${parts.join('，')}`)
-      closeAll()
+      onClose()
     } catch (error) {
       toast.fail(error)
     } finally {
@@ -148,13 +138,13 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       title={preview ? '确认导入厦大课表' : '从厦大教务导入课程表'}
-      size={preview ? 'wide' : 'normal'}
+      size="wide"
       closeOnOverlay={false}
-      onClose={closeAll}
+      onClose={onClose}
       footer={
         preview ? (
           <>
-            <button className="btn" disabled={busy !== null} onClick={closeAll}>
+            <button className="btn" disabled={busy !== null} onClick={onClose}>
               取消
             </button>
             <button className="btn" disabled={busy !== null} onClick={() => void doRead(true)}>
@@ -170,48 +160,58 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
           </>
         ) : (
           <>
-            <button className="btn" onClick={closeAll}>
+            <button className="btn" onClick={onClose}>
               取消
             </button>
-            <button className="btn" disabled={busy !== null} onClick={() => void doOpen()}>
-              <ExternalLink size={14} /> {windowOpen ? '聚焦教务窗口' : '重新打开教务窗口'}
+            <button className="btn" disabled={busy !== null} onClick={doReload}>
+              <RefreshCw size={14} /> 重新加载页面
             </button>
-            <button
-              className="btn btn-primary"
-              disabled={busy !== null}
-              onClick={() => void doRead()}
-            >
+            <button className="btn btn-primary" disabled={busy !== null} onClick={() => void doRead()}>
               {busy === 'read' ? '正在读取…' : '读取当前课表'}
             </button>
           </>
         )
       }
     >
-      {!preview ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="xmu-embed-layout" style={preview ? { display: 'none' } : undefined}>
+        <div className="xmu-embed-side">
           <div className="alert">
             <GraduationCap size={16} />
-            <span>
-              请在教务窗口中自行登录。本应用不会读取或保存你的账号密码；登录会话仅本次运行有效，关闭应用后自动清除。
-            </span>
+            <span>在右侧页面完成厦门大学统一身份认证登录，本应用不会读取或保存你的账号密码。</span>
           </div>
           <ol className="xmu-steps">
-            <li>在弹出的窗口中完成厦门大学统一身份认证登录。</li>
-            <li>进入「我的课表APP」，等待课表显示；必要时切换一次周次。</li>
-            <li>回到本窗口点击「读取当前课表」，确认预览后再导入。</li>
+            <li>在右侧内嵌页面完成统一身份认证登录。</li>
+            <li>进入「我的课表APP」，等待课表显示。</li>
+            <li>点击下方「读取当前课表」，确认预览后再导入。</li>
           </ol>
           <div className="small muted">
-            教务窗口状态：
-            {windowOpen ? `已打开${windowUrl ? `（${windowUrl}）` : ''}` : '未打开或已关闭'}
+            登录会话仅本次运行有效，关闭应用后自动清除。若页面加载异常，可点击「重新加载页面」。
           </div>
         </div>
-      ) : (
+        <div className="xmu-embed-main">
+          {createElement('webview', {
+            ref: (node: XmuWebviewElement | null) => {
+              webviewRef.current = node
+            },
+            src: 'https://jw.xmu.edu.cn/',
+            partition: 'xmu-ehall',
+            style: {
+              width: '100%',
+              height: '560px',
+              border: '1px solid var(--border)',
+              borderRadius: '8px',
+              background: '#fff',
+              display: 'flex',
+            },
+          })}
+        </div>
+      </div>
+
+      {preview ? (
         <>
           <div className="alert" style={{ marginBottom: 14 }}>
             <GraduationCap size={16} />
-            <span>
-              读取到 {preview.entries.length} 条课程安排（解析了 {preview.capturedResponses} 个接口响应）。请确认学期信息后导入。
-            </span>
+            <span>读取到 {cleanedEntries.length} 条课程安排，请确认学期信息后导入。</span>
           </div>
           <div className="form-grid">
             <Field label="学期名称" hint="与已有学期同名时会更新该学期">
@@ -271,7 +271,7 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </>
-      )}
+      ) : null}
     </Modal>
   )
 }

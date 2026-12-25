@@ -49,6 +49,80 @@ export interface XmuDomBlock {
   lines: string[]
 }
 
+export const XMU_DOM_EXTRACT_SCRIPT = `(() => {
+  const dayMap = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7, 天: 7 }
+  const table = [...document.querySelectorAll('table')].find((item) => {
+    const text = item.innerText || ''
+    return text.includes('节次') && text.includes('星期')
+  })
+  if (!table) return { term: '', blocks: [] }
+
+  const headerRow = table.rows[0]
+  const days = [...(headerRow ? headerRow.cells : [])]
+    .map((cell) => {
+      const text = (cell.innerText || '').replace(/\\s+/g, '')
+      const match = /星期([一二三四五六日天])/.exec(text)
+      const rect = cell.getBoundingClientRect()
+      return match ? { weekday: dayMap[match[1]], left: rect.left, right: rect.right } : null
+    })
+    .filter(Boolean)
+  const periodRows = [...table.rows]
+    .map((row) => {
+      const cell = row.cells[0]
+      if (!cell) return null
+      const text = (cell.innerText || '').trim()
+      const match = /第\\s*(\\d+)\\s*节/.exec(text)
+      if (!match) return null
+      const rect = cell.getBoundingClientRect()
+      return { period: Number(match[1]), top: rect.top, bottom: rect.bottom }
+    })
+    .filter(Boolean)
+
+  const blocks = []
+  for (const block of table.querySelectorAll('.arrage')) {
+    const cell = block.closest('td')
+    if (!cell) continue
+    const rect = cell.getBoundingClientRect()
+    const centerX = (rect.left + rect.right) / 2
+    let day = days.find((item) => centerX >= item.left - 1 && centerX <= item.right + 1)
+    if (!day && days.length) {
+      day = [...days].sort(
+        (a, b) => Math.abs(centerX - (a.left + a.right) / 2) - Math.abs(centerX - (b.left + b.right) / 2),
+      )[0]
+    }
+    const periods = periodRows
+      .filter((item) => {
+        const centerY = (item.top + item.bottom) / 2
+        return centerY >= rect.top - 1 && centerY <= rect.bottom + 1
+      })
+      .map((item) => item.period)
+    if (!day || periods.length === 0) continue
+    const lines = [...block.children]
+      .filter((child) => child.tagName === 'DIV')
+      .map((child) => (child.innerText || '').trim())
+      .filter(Boolean)
+    if (lines.length < 2) continue
+    blocks.push({
+      weekday: day.weekday,
+      startPeriod: Math.min(...periods),
+      endPeriod: Math.max(...periods),
+      lines,
+    })
+  }
+
+  const bodyText = document.body.innerText || ''
+  const termMatch = /(\\d{4}-\\d{4}\\s*学年\\s*(?:秋季|春季|夏季)\\s*学期)/.exec(bodyText)
+  let term = termMatch ? termMatch[1].replace(/\\s+/g, ' ') : ''
+  if (!term) {
+    const englishMatch = /(Fall|Spring|Summer)\\s+semester\\s+of\\s+the\\s+(\\d{4}-\\d{4})\\s+academic\\s+year/i.exec(bodyText)
+    if (englishMatch) {
+      const season = { fall: '秋季学期', spring: '春季学期', summer: '夏季学期' }[englishMatch[1].toLowerCase()]
+      term = englishMatch[2] + '学年 ' + season
+    }
+  }
+  return { term, blocks }
+})()`
+
 export function cleanXmuCourseName(name: string): string {
   return name.replace(/\s*[（(]\d+[）)]\s*$/, '').trim()
 }
@@ -387,6 +461,53 @@ function maxWeekOf(rule: WeekRule): number {
   return rule.endWeek
 }
 
+function weeksOfRule(rule: WeekRule): number[] {
+  if (rule.weekMode === 'custom') {
+    return rule.customWeeks
+      .split(',')
+      .map((item) => Number(item.trim()))
+      .filter((week) => Number.isInteger(week) && week >= 1 && week <= 52)
+      .sort((a, b) => a - b)
+  }
+  const start = Math.max(1, Math.min(rule.startWeek, rule.endWeek))
+  const end = Math.max(rule.startWeek, rule.endWeek)
+  const weeks: number[] = []
+  for (let week = start; week <= end; week += 1) {
+    if (rule.weekMode === 'odd' && week % 2 === 0) continue
+    if (rule.weekMode === 'even' && week % 2 === 1) continue
+    weeks.push(week)
+  }
+  return weeks
+}
+
+function mergeText(first: string, second: string): string {
+  if (!first) return second
+  if (!second) return first
+  if (first === second) return first
+  const parts = first.split(' / ')
+  return parts.includes(second) ? first : `${first} / ${second}`
+}
+
+function mergeSameNameSlots(entries: XmuCourseDraft[]): XmuCourseDraft[] {
+  const result: XmuCourseDraft[] = []
+  const bySlot = new Map<string, number>()
+  for (const entry of entries) {
+    const key = [entry.name, entry.weekday, entry.startPeriod, entry.endPeriod].join('|')
+    const existingIndex = bySlot.get(key)
+    if (existingIndex === undefined) {
+      bySlot.set(key, result.length)
+      result.push({ ...entry })
+      continue
+    }
+    const current = result[existingIndex]
+    const weeks = weeksFromNumbers([...weeksOfRule(current), ...weeksOfRule(entry)])
+    if (weeks) Object.assign(current, weeks)
+    current.teacher = mergeText(current.teacher, entry.teacher)
+    current.location = mergeText(current.location, entry.location)
+  }
+  return result
+}
+
 function finalizePreview(
   drafts: XmuCourseDraft[],
   semesterName: string,
@@ -394,7 +515,7 @@ function finalizePreview(
   capturedResponses: number,
 ): XmuTimetablePreview | null {
   const cleaned = drafts.map((entry) => ({ ...entry, name: cleanXmuCourseName(entry.name) }))
-  const unique = dedupeDrafts(cleaned).filter((entry) => entry.name)
+  const unique = mergeSameNameSlots(dedupeDrafts(cleaned).filter((entry) => entry.name))
   if (unique.length === 0) return null
   const maxWeek = Math.max(16, ...unique.map((entry) => maxWeekOf(entry)))
   const totalWeeks = Math.min(52, maxWeek)

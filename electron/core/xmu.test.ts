@@ -154,6 +154,63 @@ test('parses timetable blocks extracted from the XMU timetable DOM', () => {
   assert.equal(preview.entries[3].endPeriod, 11)
 })
 
+test('merges same-name courses in the same time slot into one class session', () => {
+  const preview = parseXmuDomBlocks(
+    [
+      {
+        weekday: 1,
+        startPeriod: 1,
+        endPeriod: 2,
+        lines: ['1-16周', '数据结构与算法实验(01)', '罗锦才,周笋', '文宣楼B405'],
+      },
+      {
+        weekday: 1,
+        startPeriod: 1,
+        endPeriod: 2,
+        lines: ['1-16周', '数据结构与算法实验(01)', '罗锦才,周笋', '文宣楼B404'],
+      },
+      {
+        weekday: 3,
+        startPeriod: 1,
+        endPeriod: 4,
+        lines: ['1-2周', '大学物理实验(09)', '郭健', '学武楼A201'],
+      },
+      {
+        weekday: 3,
+        startPeriod: 1,
+        endPeriod: 4,
+        lines: ['3-16周', '大学物理实验(09)', '李鑫,吕苗', '学武楼A201'],
+      },
+      {
+        weekday: 4,
+        startPeriod: 3,
+        endPeriod: 4,
+        lines: ['1-16周', '概率统计(A)(02)', '刘利军', '学武楼A307'],
+      },
+      {
+        weekday: 1,
+        startPeriod: 3,
+        endPeriod: 4,
+        lines: ['1-16周', '概率统计(A)(02)', '刘利军', '学武楼A307'],
+      },
+    ],
+    '2026-2027学年 秋季学期',
+  )
+  assert.ok(preview)
+  assert.equal(preview.entries.length, 4)
+  const dataStructure = preview.entries.find((entry) => entry.name === '数据结构与算法实验')!
+  assert.equal(dataStructure.location, '文宣楼B405 / 文宣楼B404')
+  assert.equal(dataStructure.teacher, '罗锦才,周笋')
+  const physics = preview.entries.find((entry) => entry.name === '大学物理实验')!
+  assert.equal(physics.weekMode, 'all')
+  assert.equal(physics.startWeek, 1)
+  assert.equal(physics.endWeek, 16)
+  assert.match(physics.teacher, /郭健.*李鑫,吕苗/)
+  const probability = preview.entries.filter((entry) => entry.name === '概率统计(A)')
+  assert.equal(probability.length, 2)
+  assert.deepEqual(probability.map((entry) => entry.weekday).sort(), [1, 4])
+})
+
 test('cleans trailing numeric course codes while preserving letters in names', () => {
   assert.equal(cleanXmuCourseName('数据结构与算法实验(01)'), '数据结构与算法实验')
   assert.equal(cleanXmuCourseName('概率统计(A)(02)'), '概率统计(A)')

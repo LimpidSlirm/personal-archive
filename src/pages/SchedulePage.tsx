@@ -477,7 +477,6 @@ export default function SchedulePage() {
     importScheduleCsv,
     importScheduleJson,
     exportScheduleJson,
-    openXmuWindow,
   } = useArchive()
   const toast = useToast()
   const schedule = data.schedule
@@ -559,11 +558,7 @@ export default function SchedulePage() {
       if (file) toast.notify(`已导出：${file}`)
     })
 
-  const doOpenXmu = () =>
-    run('xmu-open', async () => {
-      await openXmuWindow()
-      setXmuOpen(true)
-    })
+  const doOpenXmu = () => setXmuOpen(true)
 
   const weekRange = semester ? scheduleWeekRange(semester, selectedWeek) : { start: '', end: '' }
   const today = new Date()
