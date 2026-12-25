@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Briefcase,
   Building2,
+  CalendarDays,
   FilePlus2,
   FolderOpen,
   GitBranch,
@@ -34,6 +35,7 @@ import SkillsPage from './pages/SkillsPage'
 import StudentWorkPage from './pages/StudentWorkPage'
 import EnglishTestsPage from './pages/EnglishTestsPage'
 import GpaPage from './pages/GpaPage'
+import SchedulePage from './pages/SchedulePage'
 import AwardsPage from './pages/AwardsPage'
 import DocumentsPage from './pages/DocumentsPage'
 import FilesPage from './pages/FilesPage'
@@ -52,6 +54,7 @@ export type Route =
   | { name: 'studentWork' }
   | { name: 'englishTests' }
   | { name: 'gpa' }
+  | { name: 'schedule' }
   | { name: 'awards' }
   | { name: 'documents' }
   | { name: 'files'; category?: FileCategory }
@@ -69,6 +72,7 @@ const PAGE_TITLE: Record<Exclude<Route['name'], 'module'>, string> = {
   studentWork: '学生工作经历',
   englishTests: '四六级成绩',
   gpa: '成绩与绩点',
+  schedule: '课程表',
   awards: '荣誉奖项',
   documents: '证件管理',
   files: '文件库',
@@ -127,6 +131,7 @@ function Sidebar({
         { label: '学生工作经历', icon: Building2, route: { name: 'studentWork' }, countKey: 'studentWork' },
         { label: '技能', icon: Sparkles, route: { name: 'skills' }, countKey: 'skills' },
         { label: '成绩与绩点', icon: GraduationCap, route: { name: 'gpa' }, countKey: 'courses' },
+        { label: '课程表', icon: CalendarDays, route: { name: 'schedule' }, countKey: 'schedule' },
       ],
     },
     {
@@ -224,7 +229,7 @@ function SearchPalette({
   navigate: (route: Route) => void
   onOpenFile: (record: FileRecord) => void
 }) {
-  const { data } = useArchive()
+  const { data, setActiveScheduleSemester } = useArchive()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const index = useMemo(() => buildIndex(data), [data])
@@ -246,6 +251,11 @@ function SearchPalette({
       navigate({ name: 'skills' })
     } else if (hit.kind === 'course') {
       navigate({ name: 'gpa' })
+    } else if (hit.kind === 'schedule') {
+      if (hit.semesterId) {
+        void setActiveScheduleSemester(hit.semesterId).catch(() => undefined)
+      }
+      navigate({ name: 'schedule' })
     } else if (hit.kind === 'award') {
       navigate({ name: 'awards' })
     } else if (hit.kind === 'document') {
@@ -345,6 +355,7 @@ function Shell() {
       englishTests: data.englishTests.length,
       files: data.files.length,
       courses: data.courses.length,
+      schedule: data.schedule.entries.length,
     }
     for (const record of data.records) {
       result[record.moduleId] = (result[record.moduleId] ?? 0) + 1
@@ -409,6 +420,7 @@ function Shell() {
           {route.name === 'studentWork' && <StudentWorkPage onOpenFile={setPreview} />}
           {route.name === 'englishTests' && <EnglishTestsPage onOpenFile={setPreview} />}
           {route.name === 'gpa' && <GpaPage />}
+          {route.name === 'schedule' && <SchedulePage />}
           {route.name === 'awards' && <AwardsPage onOpenFile={setPreview} />}
           {route.name === 'documents' && <DocumentsPage onOpenFile={setPreview} />}
           {route.name === 'files' && (

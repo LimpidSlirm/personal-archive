@@ -10,6 +10,9 @@ import type {
   FileUpdateInput,
   Library,
   Profile,
+  ScheduleEntry,
+  SchedulePeriod,
+  ScheduleSemester,
   Snapshot,
 } from './types'
 
@@ -32,6 +35,15 @@ export interface FileFilterOption {
   category: FileCategory
   tags?: string[]
   note?: string
+}
+
+export interface ScheduleImportSummary {
+  added: number
+  updated: number
+  skipped: number
+  semestersAdded: number
+  semestersUpdated: number
+  file: string
 }
 
 export interface ArchiveApi {
@@ -61,6 +73,16 @@ export interface ArchiveApi {
   setCoursesIncluded(ids: string[], included: boolean): Promise<Res<Snapshot>>
   removeCourse(id: string): Promise<Res<Snapshot>>
   clearCourses(): Promise<Res<Snapshot>>
+
+  saveScheduleSemester(semester: ScheduleSemester): Promise<Res<Snapshot>>
+  removeScheduleSemester(id: string): Promise<Res<Snapshot>>
+  setActiveScheduleSemester(id: string): Promise<Res<Snapshot>>
+  saveScheduleEntry(entry: ScheduleEntry): Promise<Res<Snapshot>>
+  removeScheduleEntry(id: string): Promise<Res<Snapshot>>
+  saveSchedulePeriods(periods: SchedulePeriod[]): Promise<Res<Snapshot>>
+  importScheduleCsv(): Promise<Res<{ snapshot: Snapshot; summary: ScheduleImportSummary | null }>>
+  importScheduleJson(): Promise<Res<{ snapshot: Snapshot; summary: ScheduleImportSummary | null }>>
+  exportScheduleJson(): Promise<Res<string | null>>
 
   pickFiles(): Promise<Res<string[]>>
   addFiles(
@@ -107,6 +129,15 @@ export const CHANNELS = {
   setCoursesIncluded: 'courses:set-included',
   removeCourse: 'course:remove',
   clearCourses: 'courses:clear',
+  saveScheduleSemester: 'schedule:save-semester',
+  removeScheduleSemester: 'schedule:remove-semester',
+  setActiveScheduleSemester: 'schedule:set-active-semester',
+  saveScheduleEntry: 'schedule:save-entry',
+  removeScheduleEntry: 'schedule:remove-entry',
+  saveSchedulePeriods: 'schedule:save-periods',
+  importScheduleCsv: 'schedule:import-csv',
+  importScheduleJson: 'schedule:import-json',
+  exportScheduleJson: 'schedule:export-json',
   pickFiles: 'file:pick',
   addFiles: 'file:add',
   updateFile: 'file:update',

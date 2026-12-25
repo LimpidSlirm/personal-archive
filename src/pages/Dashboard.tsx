@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarDays,
   FilePlus2,
   FileText,
   FolderOpen,
@@ -12,6 +13,15 @@ import {
 import type { FileRecord } from '../../shared/types'
 import { useArchive } from '../lib/archive'
 import { computeCourseStats } from '../../shared/gpa'
+import {
+  activeScheduleSemester,
+  formatYmd,
+  nextScheduleOccurrence,
+  occurrencesOnDate,
+  periodRangeLabel,
+  semesterWeekOn,
+  weekdayLabel,
+} from '../../shared/schedule'
 import { formatBytes, formatDate, formatDateTime, daysUntil, sortByDateDesc, EXPERIENCE_LABEL } from '../lib/format'
 import { Avatar } from '../components/Avatar'
 import { FilePickerModal } from '../components/FilePickerModal'
@@ -57,6 +67,14 @@ export default function Dashboard({
 
   const gpaStats = useMemo(() => computeCourseStats(data.courses), [data.courses])
 
+  const activeSemester = useMemo(() => activeScheduleSemester(data.schedule), [data.schedule])
+  const activeWeek = activeSemester ? semesterWeekOn(activeSemester) : null
+  const todayClasses = useMemo(() => occurrencesOnDate(data.schedule), [data.schedule])
+  const nextClass = useMemo(() => nextScheduleOccurrence(data.schedule), [data.schedule])
+  const activeEntries = activeSemester
+    ? data.schedule.entries.filter((entry) => entry.semesterId === activeSemester.id)
+    : []
+
   const stats: Array<{ label: string; value: number; hint: string; route: Route }> = [
     { label: '教育经历', value: data.educations.length, hint: '学校与专业', route: { name: 'education' } },
     { label: '工作 / 项目', value: data.experiences.length, hint: '经历记录', route: { name: 'experience' } },
@@ -65,6 +83,12 @@ export default function Dashboard({
     { label: '证件', value: data.documents.length, hint: '证件与有效期', route: { name: 'documents' } },
     { label: '学生工作', value: data.studentWorks.length, hint: '任职与证明', route: { name: 'studentWork' } },
     { label: '四六级', value: data.englishTests.length, hint: '历次成绩', route: { name: 'englishTests' } },
+    {
+      label: '课程表',
+      value: activeEntries.length,
+      hint: activeSemester ? activeSemester.name : '暂未创建学期',
+      route: { name: 'schedule' },
+    },
     { label: '文件', value: data.files.length, hint: '资料库文件', route: { name: 'files' } },
   ]
 
@@ -156,6 +180,63 @@ export default function Dashboard({
           </span>
         </div>
       ) : null}
+
+      <section className="card card-pad" style={{ marginTop: 16 }}>
+        <div className="split-head">
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <CalendarDays size={16} /> 今日课程
+          </h2>
+          <div className="right">
+            {activeSemester ? (
+              <span className="tag">
+                {activeSemester.name}
+                {activeWeek ? ` · 第 ${activeWeek} 周` : ''}
+              </span>
+            ) : null}
+            <button className="btn btn-sm" onClick={() => navigate({ name: 'schedule' })}>
+              课程表 <ArrowRight size={13} />
+            </button>
+          </div>
+        </div>
+        {todayClasses.length ? (
+          <div className="schedule-today-list">
+            {todayClasses.map((item) => (
+              <div className="schedule-today-item" key={`${item.entry.id}-${item.date}`}>
+                <span className="schedule-color-dot" style={{ background: item.entry.color }} />
+                <div className="grow">
+                  <strong>{item.entry.name}</strong>
+                  <span className="small muted">
+                    {[
+                      periodRangeLabel(item.entry, data.schedule.periods),
+                      item.entry.location,
+                      item.entry.teacher,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : activeSemester ? (
+          <div className="small muted">
+            {formatYmd(new Date())} 今天没有课程。
+            {nextClass ? (
+              <>
+                {' '}
+                下一节：{nextClass.entry.name}（{nextClass.date} {weekdayLabel(nextClass.entry.weekday)}{' '}
+                {periodRangeLabel(nextClass.entry, data.schedule.periods)}）
+              </>
+            ) : (
+              ' 当前学期暂无后续课程安排。'
+            )}
+          </div>
+        ) : (
+          <div className="small muted">
+            还没有课程表，点击「课程表」创建学期并添加课程。
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-2" style={{ marginTop: 20 }}>
         <section className="card">

@@ -3,6 +3,12 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DEFAULT_LIBRARY, FIELD_TYPES } from '../../shared/constants'
 import { normalizeDateInput } from '../../shared/date'
+import {
+  normalizeScheduleData,
+  normalizeScheduleEntry,
+  normalizeSchedulePeriods,
+  normalizeScheduleSemester,
+} from '../../shared/schedule'
 import type {
   ArchiveData,
   Award,
@@ -22,11 +28,14 @@ import type {
   FileRecord,
   Library,
   Profile,
+  ScheduleEntry,
+  SchedulePeriod,
+  ScheduleSemester,
   Skill,
   StudentWork,
 } from '../../shared/types'
 
-export const DATA_VERSION = 4
+export const DATA_VERSION = 5
 
 export interface VaultPaths {
   root: string
@@ -87,6 +96,7 @@ export function emptyData(): ArchiveData {
     englishTests: [],
     files: [],
     courses: [],
+    schedule: normalizeScheduleData(undefined),
     library: normalizeLibrary(DEFAULT_LIBRARY),
     fieldDefs: emptyFieldDefs(),
     modules: [],
@@ -178,6 +188,73 @@ export function removeItem(data: ArchiveData, key: CollectionKey, id: string): A
   if (index >= 0) {
     list.splice(index, 1)
   }
+  return data
+}
+
+export function upsertScheduleSemester(data: ArchiveData, input: unknown): ArchiveData {
+  const semester = normalizeScheduleSemester(input)
+  if (!semester) throw new Error('学期名称不能为空')
+  const index = data.schedule.semesters.findIndex((item) => item.id === semester.id)
+  if (index >= 0) {
+    semester.createdAt = data.schedule.semesters[index].createdAt
+    data.schedule.semesters[index] = semester
+  } else {
+    data.schedule.semesters.push(semester)
+  }
+  if (!data.schedule.activeSemesterId) data.schedule.activeSemesterId = semester.id
+  return data
+}
+
+export function removeScheduleSemester(data: ArchiveData, id: string): ArchiveData {
+  data.schedule.semesters = data.schedule.semesters.filter((item) => item.id !== id)
+  data.schedule.entries = data.schedule.entries.filter((entry) => entry.semesterId !== id)
+  if (data.schedule.activeSemesterId === id) {
+    data.schedule.activeSemesterId = data.schedule.semesters[0]?.id ?? ''
+  }
+  return data
+}
+
+export function setActiveScheduleSemester(data: ArchiveData, id: string): ArchiveData {
+  if (id) {
+    if (!data.schedule.semesters.some((item) => item.id === id)) throw new Error('学期不存在')
+    data.schedule.activeSemesterId = id
+  } else {
+    data.schedule.activeSemesterId = data.schedule.semesters[0]?.id ?? ''
+  }
+  return data
+}
+
+export function upsertScheduleEntry(data: ArchiveData, input: unknown): ArchiveData {
+  const raw = isObject(input) ? input : {}
+  const semesterId = str(raw.semesterId)
+  const semester = data.schedule.semesters.find((item) => item.id === semesterId)
+  if (!semester) throw new Error('所属学期不存在')
+  const entry = normalizeScheduleEntry({ ...raw, semesterId }, semester)
+  if (!entry) throw new Error('课程名称不能为空')
+  const index = data.schedule.entries.findIndex((item) => item.id === entry.id)
+  if (index >= 0) {
+    entry.createdAt = data.schedule.entries[index].createdAt
+    data.schedule.entries[index] = entry
+  } else {
+    data.schedule.entries.push(entry)
+  }
+  return data
+}
+
+export function removeScheduleEntry(data: ArchiveData, id: string): ArchiveData {
+  data.schedule.entries = data.schedule.entries.filter((entry) => entry.id !== id)
+  return data
+}
+
+export function saveSchedulePeriods(data: ArchiveData, input: unknown): ArchiveData {
+  const periods = normalizeSchedulePeriods(input)
+  for (const period of periods) {
+    if (!period.start || !period.end) throw new Error('每节课都需要填写起止时间')
+    if (period.start >= period.end) {
+      throw new Error(`第 ${period.period} 节的结束时间必须晚于开始时间`)
+    }
+  }
+  data.schedule.periods = periods
   return data
 }
 
@@ -438,6 +515,7 @@ export function normalizeData(input: unknown): ArchiveData {
     englishTests,
     files,
     courses,
+    schedule: normalizeScheduleData(raw.schedule),
     library: isObject(raw.library) ? normalizeLibrary(raw.library) : normalizeLibrary(DEFAULT_LIBRARY),
     fieldDefs,
     modules,

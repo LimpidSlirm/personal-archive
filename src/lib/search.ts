@@ -1,4 +1,5 @@
 import type { ArchiveData, ExtraValues, FieldDef, SearchHit, SearchKind } from '../../shared/types'
+import { formatWeekRule, weekdayLabel } from '../../shared/schedule'
 import { EXPERIENCE_LABEL, formatDate } from './format'
 
 export const KIND_LABEL: Record<SearchKind, string> = {
@@ -12,6 +13,7 @@ export const KIND_LABEL: Record<SearchKind, string> = {
   englishTest: '四六级',
   file: '文件',
   course: '课程',
+  schedule: '课程表',
   custom: '自定',
 }
 
@@ -146,6 +148,24 @@ export function buildIndex(data: ArchiveData): SearchHit[] {
         .filter(Boolean)
         .join(' · '),
       body: course.property,
+    })
+  }
+
+  for (const entry of data.schedule.entries) {
+    const semester = data.schedule.semesters.find((item) => item.id === entry.semesterId)
+    const periods =
+      entry.startPeriod === entry.endPeriod
+        ? `第 ${entry.startPeriod} 节`
+        : `第 ${entry.startPeriod}-${entry.endPeriod} 节`
+    hits.push({
+      kind: 'schedule',
+      id: entry.id,
+      semesterId: entry.semesterId,
+      title: entry.name,
+      subtitle: [semester?.name, `${weekdayLabel(entry.weekday)} ${periods}`, entry.location]
+        .filter(Boolean)
+        .join(' · '),
+      body: [entry.teacher, formatWeekRule(entry), entry.note].filter(Boolean).join(' '),
     })
   }
 

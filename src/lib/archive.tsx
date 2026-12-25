@@ -18,9 +18,12 @@ import type {
   FileUpdateInput,
   Library,
   Profile,
+  ScheduleEntry,
+  SchedulePeriod,
+  ScheduleSemester,
   Snapshot,
 } from '../../shared/types'
-import type { FileFilterOption, Res } from '../../shared/ipc'
+import type { FileFilterOption, Res, ScheduleImportSummary } from '../../shared/ipc'
 import { unwrap } from './api'
 
 interface ArchiveContextValue {
@@ -44,6 +47,15 @@ interface ArchiveContextValue {
   setCoursesIncluded(ids: string[], included: boolean): Promise<void>
   removeCourse(id: string): Promise<void>
   clearCourses(): Promise<void>
+  saveScheduleSemester(semester: ScheduleSemester): Promise<void>
+  removeScheduleSemester(id: string): Promise<void>
+  setActiveScheduleSemester(id: string): Promise<void>
+  saveScheduleEntry(entry: ScheduleEntry): Promise<void>
+  removeScheduleEntry(id: string): Promise<void>
+  saveSchedulePeriods(periods: SchedulePeriod[]): Promise<void>
+  importScheduleCsv(): Promise<ScheduleImportSummary | null>
+  importScheduleJson(): Promise<ScheduleImportSummary | null>
+  exportScheduleJson(): Promise<string | null>
   addFiles(paths: string[], options: FileFilterOption): Promise<FileRecord[]>
   updateFile(input: FileUpdateInput): Promise<void>
   removeFile(id: string): Promise<void>
@@ -106,6 +118,23 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
       setCoursesIncluded: (ids, included) => apply(() => window.api.setCoursesIncluded(ids, included)),
       removeCourse: (id) => apply(() => window.api.removeCourse(id)),
       clearCourses: () => apply(() => window.api.clearCourses()),
+      saveScheduleSemester: (semester) => apply(() => window.api.saveScheduleSemester(semester)),
+      removeScheduleSemester: (id) => apply(() => window.api.removeScheduleSemester(id)),
+      setActiveScheduleSemester: (id) => apply(() => window.api.setActiveScheduleSemester(id)),
+      saveScheduleEntry: (entry) => apply(() => window.api.saveScheduleEntry(entry)),
+      removeScheduleEntry: (id) => apply(() => window.api.removeScheduleEntry(id)),
+      saveSchedulePeriods: (periods) => apply(() => window.api.saveSchedulePeriods(periods)),
+      importScheduleCsv: async () => {
+        const result = await unwrap(window.api.importScheduleCsv())
+        setSnapshot(result.snapshot)
+        return result.summary
+      },
+      importScheduleJson: async () => {
+        const result = await unwrap(window.api.importScheduleJson())
+        setSnapshot(result.snapshot)
+        return result.summary
+      },
+      exportScheduleJson: () => unwrap(window.api.exportScheduleJson()),
       addFiles: async (paths, options) => {
         const result = await unwrap(window.api.addFiles(paths, options))
         setSnapshot(result.snapshot)

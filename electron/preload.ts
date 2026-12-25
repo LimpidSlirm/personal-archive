@@ -29,6 +29,16 @@ const api: ArchiveApi = {
   removeCourse: (id) => ipcRenderer.invoke(CHANNELS.removeCourse, id),
   clearCourses: () => ipcRenderer.invoke(CHANNELS.clearCourses),
 
+  saveScheduleSemester: (semester) => ipcRenderer.invoke(CHANNELS.saveScheduleSemester, semester),
+  removeScheduleSemester: (id) => ipcRenderer.invoke(CHANNELS.removeScheduleSemester, id),
+  setActiveScheduleSemester: (id) => ipcRenderer.invoke(CHANNELS.setActiveScheduleSemester, id),
+  saveScheduleEntry: (entry) => ipcRenderer.invoke(CHANNELS.saveScheduleEntry, entry),
+  removeScheduleEntry: (id) => ipcRenderer.invoke(CHANNELS.removeScheduleEntry, id),
+  saveSchedulePeriods: (periods) => ipcRenderer.invoke(CHANNELS.saveSchedulePeriods, periods),
+  importScheduleCsv: () => ipcRenderer.invoke(CHANNELS.importScheduleCsv),
+  importScheduleJson: () => ipcRenderer.invoke(CHANNELS.importScheduleJson),
+  exportScheduleJson: () => ipcRenderer.invoke(CHANNELS.exportScheduleJson),
+
   pickFiles: () => ipcRenderer.invoke(CHANNELS.pickFiles),
   addFiles: (paths, options) => ipcRenderer.invoke(CHANNELS.addFiles, paths, options),
   updateFile: (input) => ipcRenderer.invoke(CHANNELS.updateFile, input),

@@ -179,6 +179,47 @@ export interface FileRecord {
   extra: ExtraValues
 }
 
+export interface ScheduleSemester {
+  id: string
+  name: string
+  startDate: string
+  totalWeeks: number
+  createdAt: string
+}
+
+export type ScheduleWeekMode = 'all' | 'odd' | 'even' | 'custom'
+
+export interface ScheduleEntry {
+  id: string
+  semesterId: string
+  name: string
+  teacher: string
+  location: string
+  weekday: number
+  startPeriod: number
+  endPeriod: number
+  startWeek: number
+  endWeek: number
+  weekMode: ScheduleWeekMode
+  customWeeks: string
+  color: string
+  note: string
+  createdAt: string
+}
+
+export interface SchedulePeriod {
+  period: number
+  start: string
+  end: string
+}
+
+export interface ScheduleData {
+  semesters: ScheduleSemester[]
+  entries: ScheduleEntry[]
+  activeSemesterId: string
+  periods: SchedulePeriod[]
+}
+
 export interface ArchiveData {
   version: number
   profile: Profile
@@ -191,6 +232,7 @@ export interface ArchiveData {
   englishTests: EnglishTest[]
   files: FileRecord[]
   courses: CourseRecord[]
+  schedule: ScheduleData
   library: Library
   fieldDefs: Record<BuiltinModuleKey, FieldDef[]>
   modules: CustomModule[]
@@ -243,6 +285,7 @@ export type SearchKind =
   | 'englishTest'
   | 'file'
   | 'course'
+  | 'schedule'
   | 'custom'
 
 export interface SearchHit {
@@ -252,4 +295,5 @@ export interface SearchHit {
   subtitle: string
   body: string
   moduleId?: string
+  semesterId?: string
 }

@@ -1,11 +1,32 @@
 import { useMemo, useState } from 'react'
-import { Award, Briefcase, Building2, FileText, GitBranch, GraduationCap, IdCard, Languages, Layers } from 'lucide-react'
+import {
+  Award,
+  Briefcase,
+  Building2,
+  CalendarDays,
+  FileText,
+  GitBranch,
+  GraduationCap,
+  IdCard,
+  Languages,
+  Layers,
+} from 'lucide-react'
 import type { FieldDef, FileRecord } from '../../shared/types'
+import { occurrencesForEntry, weekdayLabel } from '../../shared/schedule'
 import { useArchive } from '../lib/archive'
 import { formatDate, yearOf, EXPERIENCE_LABEL } from '../lib/format'
 import { EmptyState, PageHead } from '../components/ui'
 
-type Kind = 'education' | 'experience' | 'studentWork' | 'award' | 'document' | 'englishTest' | 'file' | 'custom'
+type Kind =
+  | 'education'
+  | 'experience'
+  | 'studentWork'
+  | 'award'
+  | 'document'
+  | 'englishTest'
+  | 'schedule'
+  | 'file'
+  | 'custom'
 type FilterKind = Exclude<Kind, 'file'>
 
 interface Event {
@@ -25,6 +46,7 @@ const KIND_META: Record<Kind, { label: string; icon: typeof GitBranch }> = {
   document: { label: '证件', icon: IdCard },
   studentWork: { label: '学生工作', icon: Building2 },
   englishTest: { label: '四六级', icon: Languages },
+  schedule: { label: '课程', icon: CalendarDays },
   file: { label: '文件', icon: FileText },
   custom: { label: '自定', icon: Layers },
 }
@@ -180,6 +202,34 @@ export default function TimelinePage({ onOpenFile }: { onOpenFile: (file: FileRe
       })),
     )
 
+    for (const semester of data.schedule.semesters) {
+      const entries = data.schedule.entries.filter((entry) => entry.semesterId === semester.id)
+      for (const entry of entries) {
+        const occurrences = occurrencesForEntry(semester, entry)
+        if (occurrences.length === 0) continue
+        const first = occurrences[0]
+        const last = occurrences[occurrences.length - 1]
+        list.push({
+          id: entry.id,
+          kind: 'schedule',
+          date: first.date,
+          title: entry.name,
+          subtitle: [
+            `课程表 · ${semester.name}`,
+            `${weekdayLabel(entry.weekday)} 第 ${entry.startPeriod}${entry.endPeriod > entry.startPeriod ? `-${entry.endPeriod}` : ''} 节`,
+          ].join(' · '),
+          description: [
+            `${first.date} 至 ${last.date}`,
+            entry.location,
+            entry.teacher,
+            entry.note,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        })
+      }
+    }
+
     for (const item of data.files) {
       list.push({
         id: item.id,
@@ -252,7 +302,7 @@ export default function TimelinePage({ onOpenFile }: { onOpenFile: (file: FileRe
     <>
       <PageHead
         title="时间线"
-        description="按时间回顾教育、经历、荣誉与证件；文件在独立列表中查看。"
+        description="按时间回顾教育、经历、荣誉、证件与课程表；文件在独立列表中查看。"
       />
 
       <div className="filter-bar">

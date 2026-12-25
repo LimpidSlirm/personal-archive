@@ -9,7 +9,7 @@ import type {
   FileUpdateInput,
   Snapshot,
 } from '../shared/types'
-import { CHANNELS, type BackupEntry, type FileFilterOption, type Settings } from '../shared/ipc'
+import { CHANNELS, type BackupEntry, type FileFilterOption, type ScheduleImportSummary, type Settings } from '../shared/ipc'
 import {
   clearCourses,
   listAutoSnapshots,
@@ -18,17 +18,23 @@ import {
   removeItem,
   removeModule,
   removeRecord,
+  removeScheduleEntry,
+  removeScheduleSemester,
   resolveVault,
   restoreAutoSnapshot,
   saveData,
   saveFieldDefs,
   saveLibrary,
+  saveSchedulePeriods,
+  setActiveScheduleSemester,
   setCoursesIncluded,
   setProfile,
   snapshotAuto,
   upsertItem,
   upsertModule,
   upsertRecord,
+  upsertScheduleEntry,
+  upsertScheduleSemester,
   type VaultPaths,
 } from './core/store'
 import {
@@ -37,6 +43,12 @@ import {
   parseCourseFile,
   parseCoursesJson,
 } from './core/courses'
+import {
+  buildScheduleExport,
+  mergeScheduleEntries,
+  mergeScheduleJson,
+  parseScheduleCsvFile,
+} from './core/schedule'
 import {
   addFileToVault,
   applyFileUpdate,
@@ -290,6 +302,115 @@ function registerIpc(): void {
     wrapResult<Snapshot>(() => {
       clearCourses(data)
       return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.saveScheduleSemester, (_event, semester) =>
+    wrapResult<Snapshot>(() => {
+      upsertScheduleSemester(data, semester)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.removeScheduleSemester, (_event, id: string) =>
+    wrapResult<Snapshot>(() => {
+      removeScheduleSemester(data, id)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.setActiveScheduleSemester, (_event, id: string) =>
+    wrapResult<Snapshot>(() => {
+      setActiveScheduleSemester(data, id)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.saveScheduleEntry, (_event, entry) =>
+    wrapResult<Snapshot>(() => {
+      upsertScheduleEntry(data, entry)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.removeScheduleEntry, (_event, id: string) =>
+    wrapResult<Snapshot>(() => {
+      removeScheduleEntry(data, id)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.saveSchedulePeriods, (_event, periods) =>
+    wrapResult<Snapshot>(() => {
+      saveSchedulePeriods(data, periods)
+      return persist()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.importScheduleCsv, () =>
+    wrapResult<{ snapshot: Snapshot; summary: ScheduleImportSummary | null }>(async () => {
+      const semester =
+        data.schedule.semesters.find((item) => item.id === data.schedule.activeSemesterId) ??
+        data.schedule.semesters[0]
+      if (!semester) throw new Error('请先创建学期，再导入课程表 CSV')
+      const result = await dialog.showOpenDialog({
+        title: '选择课程表 CSV',
+        properties: ['openFile'],
+        filters: [{ name: '课程表 (CSV)', extensions: ['csv'] }],
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return { snapshot: snapshot(), summary: null }
+      }
+      const file = result.filePaths[0]
+      const parsed = parseScheduleCsvFile(file, semester)
+      const merged = mergeScheduleEntries(data.schedule.entries, parsed.entries)
+      data.schedule.entries = merged.entries
+      return {
+        snapshot: persist(),
+        summary: {
+          added: merged.summary.added,
+          updated: merged.summary.updated,
+          skipped: merged.summary.skipped + parsed.skipped,
+          semestersAdded: 0,
+          semestersUpdated: 0,
+          file: path.basename(file),
+        },
+      }
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.importScheduleJson, () =>
+    wrapResult<{ snapshot: Snapshot; summary: ScheduleImportSummary | null }>(async () => {
+      const result = await dialog.showOpenDialog({
+        title: '导入课程表数据（JSON）',
+        properties: ['openFile'],
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return { snapshot: snapshot(), summary: null }
+      }
+      const file = result.filePaths[0]
+      const summary = mergeScheduleJson(data, fs.readFileSync(file, 'utf8'), path.basename(file))
+      return { snapshot: persist(), summary }
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.exportScheduleJson, () =>
+    wrapResult<string | null>(async () => {
+      if (data.schedule.semesters.length === 0) throw new Error('还没有课程表数据可以导出')
+      const result = await dialog.showSaveDialog({
+        title: '导出课程表数据',
+        defaultPath: path.join(app.getPath('documents'), 'personal-archive-schedule.json'),
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      })
+      if (result.canceled || !result.filePath) return null
+      fs.mkdirSync(path.dirname(result.filePath), { recursive: true })
+      fs.writeFileSync(
+        result.filePath,
+        JSON.stringify(buildScheduleExport(data.schedule), null, 2),
+        'utf8',
+      )
+      return result.filePath
     }),
   )
 
