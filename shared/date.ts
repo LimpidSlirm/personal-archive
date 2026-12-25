@@ -24,6 +24,10 @@ export function normalizeDateInput(raw: string): string {
   return `${year}-${month}-${match[3].padStart(2, '0')}`
 }
 
+export function isDateDraftFor(rawDraft: string, canonicalValue: string): boolean {
+  return normalizeDateInput(rawDraft) === canonicalValue
+}
+
 export function parsePartialDate(raw: string): { year: number; month?: number; day?: number } | null {
   const value = normalizeDateInput(raw)
   const match = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(value)

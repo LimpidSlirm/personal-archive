@@ -1,6 +1,6 @@
 {
   "name": "personal-archive",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "private": true,
   "description": "本地个人资料库：简介、教育、经历、技能、荣誉、证件与文件管理",
   "main": "dist-electron/main.js",

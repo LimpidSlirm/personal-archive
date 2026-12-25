@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { isValidPartialDate, normalizeDateInput } from '../../shared/date'
+import { isDateDraftFor, isValidPartialDate, normalizeDateInput } from '../../shared/date'
 
 export function DateInput({
   value,
@@ -13,7 +13,9 @@ export function DateInput({
   const [text, setText] = useState(value)
   const [touched, setTouched] = useState(false)
 
-  useEffect(() => setText(value), [value])
+  useEffect(() => {
+    setText((current) => (isDateDraftFor(current, value) ? current : value))
+  }, [value])
 
   const invalid = text.trim() !== '' && !isValidPartialDate(text)
 

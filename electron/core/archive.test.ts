@@ -26,7 +26,7 @@ import {
 } from './store'
 import { addFileToVault, deleteFileFromVault, detachFileReferences, fileAbsolutePath } from './vault'
 import { createFullBackup, exportArchiveJson, importArchiveJson, restoreFromBackup } from './backup'
-import { isValidPartialDate, normalizeDateInput, partialDateEnd } from '../../shared/date'
+import { isDateDraftFor, isValidPartialDate, normalizeDateInput, partialDateEnd } from '../../shared/date'
 
 const tempDirs: string[] = []
 
@@ -451,6 +451,13 @@ test('normalizes year, year-month and full dates', () => {
 
   assert.equal(partialDateEnd('2023'), new Date(2023, 11, 31).getTime())
   assert.equal(partialDateEnd('2023-02'), new Date(2023, 2, 0).getTime())
+})
+
+test('keeps raw date drafts while typing instead of auto-completing', () => {
+  assert.equal(isDateDraftFor('2025-', '2025'), true)
+  assert.equal(isDateDraftFor('2025-1', '2025-01'), true)
+  assert.equal(isDateDraftFor('2025-10', '2025-10'), true)
+  assert.equal(isDateDraftFor('2025-11', '2025-1'), false)
 })
 
 test('stores partial dates in canonical form', () => {
