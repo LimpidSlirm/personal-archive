@@ -39,6 +39,12 @@ const api: ArchiveApi = {
   importScheduleJson: () => ipcRenderer.invoke(CHANNELS.importScheduleJson),
   exportScheduleJson: () => ipcRenderer.invoke(CHANNELS.exportScheduleJson),
 
+  openXmuWindow: () => ipcRenderer.invoke(CHANNELS.xmuOpen),
+  closeXmuWindow: () => ipcRenderer.invoke(CHANNELS.xmuClose),
+  xmuWindowStatus: () => ipcRenderer.invoke(CHANNELS.xmuStatus),
+  readXmuTimetable: () => ipcRenderer.invoke(CHANNELS.xmuRead),
+  commitXmuTimetable: (input) => ipcRenderer.invoke(CHANNELS.xmuCommit, input),
+
   pickFiles: () => ipcRenderer.invoke(CHANNELS.pickFiles),
   addFiles: (paths, options) => ipcRenderer.invoke(CHANNELS.addFiles, paths, options),
   updateFile: (input) => ipcRenderer.invoke(CHANNELS.updateFile, input),

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron'
 import type {
   ArchiveData,
@@ -7,8 +8,12 @@ import type {
   FileCategory,
   FileRecord,
   FileUpdateInput,
+  ScheduleEntry,
   Snapshot,
 } from '../shared/types'
+import { isValidPartialDate, normalizeDateInput } from '../shared/date'
+import { normalizeScheduleEntry } from '../shared/schedule'
+import { parseXmuPayloads, type XmuImportCommit, type XmuPayload } from '../shared/xmu'
 import { CHANNELS, type BackupEntry, type FileFilterOption, type ScheduleImportSummary, type Settings } from '../shared/ipc'
 import {
   clearCourses,
@@ -72,6 +77,9 @@ import { readSettings, writeVaultPath } from './settings'
 let mainWindow: BrowserWindow | null = null
 let vault: VaultPaths
 let data: ArchiveData
+let xmuWindow: BrowserWindow | null = null
+const xmuCaptured: XmuPayload[] = []
+let xmuPendingRequests = new Map<string, { url: string }>()
 
 function snapshot(): Snapshot {
   return { data, vaultPath: vault.root, appVersion: app.getVersion() }
@@ -96,6 +104,106 @@ function requireFile(id: string) {
   const record = findFile(data, id)
   if (!record) throw new Error('文件记录不存在，可能已被删除')
   return record
+}
+
+function xmuWindowOpen(): boolean {
+  return Boolean(xmuWindow && !xmuWindow.isDestroyed())
+}
+
+function openXmuWindow(): void {
+  if (xmuWindowOpen()) {
+    xmuWindow!.show()
+    xmuWindow!.focus()
+    return
+  }
+
+  xmuCaptured.length = 0
+  xmuPendingRequests = new Map()
+  const xmuSession = session.fromPartition('xmu-ehall')
+  const child = new BrowserWindow({
+    parent: mainWindow ?? undefined,
+    width: 1120,
+    height: 820,
+    minWidth: 900,
+    minHeight: 640,
+    title: '厦门大学教务服务平台 - 请登录后进入「我的课表APP」',
+    autoHideMenuBar: true,
+    webPreferences: {
+      session: xmuSession,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+  xmuWindow = child
+  child.webContents.setUserAgent(
+    child.webContents
+      .getUserAgent()
+      .replace(/\sElectron\/[\d.]+/i, '')
+      .replace(/\spersonal-archive\/[\d.]+/i, ''),
+  )
+  child.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void child.loadURL(url)
+    return { action: 'deny' }
+  })
+
+  const dbg = child.webContents.debugger
+  try {
+    dbg.attach('1.3')
+    dbg.on('message', (_event, method, rawParams) => {
+      const params = rawParams as {
+        requestId?: string
+        type?: string
+        response?: { url?: string; mimeType?: string }
+      }
+      if (method === 'Network.responseReceived') {
+        const requestId = params.requestId
+        const type = params.type
+        if (!requestId || (type !== 'XHR' && type !== 'Fetch')) return
+        const url = String(params.response?.url ?? '')
+        if (!/^https?:\/\//i.test(url)) return
+        xmuPendingRequests.set(requestId, { url })
+        return
+      }
+      if (method === 'Network.loadingFailed') {
+        if (params.requestId) xmuPendingRequests.delete(params.requestId)
+        return
+      }
+      if (method !== 'Network.loadingFinished' || !params.requestId) return
+      const pending = xmuPendingRequests.get(params.requestId)
+      if (!pending) return
+      xmuPendingRequests.delete(params.requestId)
+      const requestId = params.requestId
+      void dbg
+        .sendCommand('Network.getResponseBody', { requestId })
+        .then((result: { body: string; base64Encoded: boolean }) => {
+          const body = result.base64Encoded
+            ? Buffer.from(result.body, 'base64').toString('utf8')
+            : result.body
+          if (body.length > 2_000_000 || !/^\s*[[{]/.test(body)) return
+          // 只保留可能包含课表字段的响应，避免在内存中长期保留无关的教务数据
+          if (
+            !/"(?:KCM|kcmc|SKXQ|xqj|KSJC|JSJC|ZCMC|zcd|SKZC|JASMC|jxdd|kbList|YPSJDD|courseName|weekday|semester)"\s*:/i.test(
+              body,
+            )
+          ) {
+            return
+          }
+          xmuCaptured.push({ url: pending.url, body })
+          if (xmuCaptured.length > 40) xmuCaptured.shift()
+        })
+        .catch(() => undefined)
+    })
+    void dbg.sendCommand('Network.enable').catch(() => undefined)
+  } catch {
+    // 调试协议不可用时仍允许正常登录浏览，只是无法自动捕获课表响应
+  }
+
+  child.on('closed', () => {
+    if (xmuWindow === child) xmuWindow = null
+    xmuPendingRequests.clear()
+  })
+  void child.loadURL('https://jw.xmu.edu.cn/')
 }
 
 function registerIpc(): void {
@@ -414,6 +522,101 @@ function registerIpc(): void {
     }),
   )
 
+  ipcMain.handle(CHANNELS.xmuOpen, () =>
+    wrapResult<void>(() => {
+      openXmuWindow()
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.xmuClose, () =>
+    wrapResult<void>(() => {
+      if (xmuWindowOpen()) xmuWindow!.close()
+      xmuWindow = null
+      xmuPendingRequests.clear()
+      xmuCaptured.length = 0
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.xmuStatus, () =>
+    wrapResult(() => ({
+      open: xmuWindowOpen(),
+      url: xmuWindowOpen() ? xmuWindow!.webContents.getURL() : '',
+    })),
+  )
+
+  ipcMain.handle(CHANNELS.xmuRead, () =>
+    wrapResult(() => {
+      const preview = parseXmuPayloads(xmuCaptured)
+      if (!preview) {
+        if (!xmuWindowOpen() && xmuCaptured.length === 0) {
+          throw new Error('请先打开厦大教务窗口并完成登录')
+        }
+        throw new Error('还没有读取到课表数据，请在教务窗口中进入「我的课表APP」，切换一次周次后再读取')
+      }
+      return preview
+    }),
+  )
+
+  ipcMain.handle(CHANNELS.xmuCommit, (_event, input: XmuImportCommit) =>
+    wrapResult<{
+      snapshot: Snapshot
+      summary: ScheduleImportSummary
+      semesterId: string
+      semesterName: string
+    }>(() => {
+      if (!input || typeof input !== 'object') throw new Error('导入参数无效')
+      const name = String(input.semesterName ?? '').trim()
+      if (!name) throw new Error('请填写学期名称')
+      const startDate = normalizeDateInput(String(input.startDate ?? ''))
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !isValidPartialDate(startDate)) {
+        throw new Error('请填写完整的开学日期（第 1 周周一）')
+      }
+
+      const existing = input.semesterId
+        ? data.schedule.semesters.find((item) => item.id === input.semesterId)
+        : undefined
+      const targetId = existing?.id ?? randomUUID()
+      upsertScheduleSemester(data, {
+        id: targetId,
+        name,
+        startDate,
+        totalWeeks: input.totalWeeks,
+        createdAt: existing?.createdAt,
+      })
+      const semester = data.schedule.semesters.find((item) => item.id === targetId)
+      if (!semester) throw new Error('无法创建学期')
+
+      const drafts = Array.isArray(input.entries) ? input.entries : []
+      const incoming: ScheduleEntry[] = []
+      for (const draft of drafts) {
+        const entry = normalizeScheduleEntry({ ...draft, semesterId: targetId }, semester)
+        if (entry) incoming.push(entry)
+      }
+      if (incoming.length === 0) throw new Error('没有可导入的课程')
+
+      if (input.replace === true) {
+        data.schedule.entries = data.schedule.entries.filter((entry) => entry.semesterId !== targetId)
+      }
+      const merged = mergeScheduleEntries(data.schedule.entries, incoming)
+      data.schedule.entries = merged.entries
+      data.schedule.activeSemesterId = targetId
+
+      return {
+        snapshot: persist(),
+        summary: {
+          added: merged.summary.added,
+          updated: merged.summary.updated,
+          skipped: merged.summary.skipped,
+          semestersAdded: existing ? 0 : 1,
+          semestersUpdated: existing ? 1 : 0,
+          file: '厦门大学教务服务平台',
+        },
+        semesterId: targetId,
+        semesterName: name,
+      }
+    }),
+  )
+
   ipcMain.handle(CHANNELS.pickFiles, () =>
     wrapResult<string[]>(async () => {
       const result = await dialog.showOpenDialog({
@@ -596,6 +799,8 @@ function createWindow(): void {
   })
 
   mainWindow.on('closed', () => {
+    if (xmuWindowOpen()) xmuWindow!.close()
+    xmuWindow = null
     mainWindow = null
   })
 }

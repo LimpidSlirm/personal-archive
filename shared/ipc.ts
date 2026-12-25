@@ -15,6 +15,7 @@ import type {
   ScheduleSemester,
   Snapshot,
 } from './types'
+import type { XmuImportCommit, XmuTimetablePreview, XmuWindowStatus } from './xmu'
 
 export type Ok<T> = { ok: true; data: T }
 export type Fail = { ok: false; error: string }
@@ -84,6 +85,14 @@ export interface ArchiveApi {
   importScheduleJson(): Promise<Res<{ snapshot: Snapshot; summary: ScheduleImportSummary | null }>>
   exportScheduleJson(): Promise<Res<string | null>>
 
+  openXmuWindow(): Promise<Res<void>>
+  closeXmuWindow(): Promise<Res<void>>
+  xmuWindowStatus(): Promise<Res<XmuWindowStatus>>
+  readXmuTimetable(): Promise<Res<XmuTimetablePreview>>
+  commitXmuTimetable(
+    input: XmuImportCommit,
+  ): Promise<Res<{ snapshot: Snapshot; summary: ScheduleImportSummary; semesterId: string; semesterName: string }>>
+
   pickFiles(): Promise<Res<string[]>>
   addFiles(
     paths: string[],
@@ -138,6 +147,11 @@ export const CHANNELS = {
   importScheduleCsv: 'schedule:import-csv',
   importScheduleJson: 'schedule:import-json',
   exportScheduleJson: 'schedule:export-json',
+  xmuOpen: 'xmu:open',
+  xmuClose: 'xmu:close',
+  xmuStatus: 'xmu:status',
+  xmuRead: 'xmu:read',
+  xmuCommit: 'xmu:commit',
   pickFiles: 'file:pick',
   addFiles: 'file:add',
   updateFile: 'file:update',

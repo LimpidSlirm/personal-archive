@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Download,
   FileUp,
+  GraduationCap,
   MapPin,
   Pencil,
   Plus,
@@ -42,6 +43,7 @@ import {
 import { newId } from '../lib/id'
 import { useArchive } from '../lib/archive'
 import { useToast } from '../lib/toast'
+import { XmuImportModal } from '../components/XmuImportModal'
 import {
   ConfirmDialog,
   EmptyState,
@@ -475,6 +477,7 @@ export default function SchedulePage() {
     importScheduleCsv,
     importScheduleJson,
     exportScheduleJson,
+    openXmuWindow,
   } = useArchive()
   const toast = useToast()
   const schedule = data.schedule
@@ -486,6 +489,7 @@ export default function SchedulePage() {
   const [editingEntry, setEditingEntry] = useState<ScheduleEntry | null>(null)
   const [deletingEntry, setDeletingEntry] = useState<ScheduleEntry | null>(null)
   const [periodsOpen, setPeriodsOpen] = useState(false)
+  const [xmuOpen, setXmuOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
 
   const currentWeek = semester ? semesterWeekOn(semester) : null
@@ -555,6 +559,12 @@ export default function SchedulePage() {
       if (file) toast.notify(`已导出：${file}`)
     })
 
+  const doOpenXmu = () =>
+    run('xmu-open', async () => {
+      await openXmuWindow()
+      setXmuOpen(true)
+    })
+
   const weekRange = semester ? scheduleWeekRange(semester, selectedWeek) : { start: '', end: '' }
   const today = new Date()
   const periodList = schedule.periods
@@ -566,6 +576,9 @@ export default function SchedulePage() {
         description="按学期管理每周课程，支持单双周、指定周、节次时间和导入导出。"
         actions={
           <>
+            <button className="btn" disabled={busy !== null} onClick={() => void doOpenXmu()}>
+              <GraduationCap size={15} /> 厦大教务导入
+            </button>
             <button className="btn" disabled={busy !== null} onClick={() => void doImportCsv()}>
               <Upload size={15} /> {busy === 'import-csv' ? '导入中…' : '导入 CSV'}
             </button>
@@ -993,6 +1006,8 @@ export default function SchedulePage() {
           }}
         />
       ) : null}
+
+      {xmuOpen ? <XmuImportModal onClose={() => setXmuOpen(false)} /> : null}
     </>
   )
 }

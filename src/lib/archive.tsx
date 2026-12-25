@@ -24,6 +24,7 @@ import type {
   Snapshot,
 } from '../../shared/types'
 import type { FileFilterOption, Res, ScheduleImportSummary } from '../../shared/ipc'
+import type { XmuImportCommit, XmuTimetablePreview, XmuWindowStatus } from '../../shared/xmu'
 import { unwrap } from './api'
 
 interface ArchiveContextValue {
@@ -56,6 +57,13 @@ interface ArchiveContextValue {
   importScheduleCsv(): Promise<ScheduleImportSummary | null>
   importScheduleJson(): Promise<ScheduleImportSummary | null>
   exportScheduleJson(): Promise<string | null>
+  openXmuWindow(): Promise<void>
+  closeXmuWindow(): Promise<void>
+  xmuWindowStatus(): Promise<XmuWindowStatus>
+  readXmuTimetable(): Promise<XmuTimetablePreview>
+  commitXmuTimetable(
+    input: XmuImportCommit,
+  ): Promise<{ summary: ScheduleImportSummary; semesterId: string; semesterName: string }>
   addFiles(paths: string[], options: FileFilterOption): Promise<FileRecord[]>
   updateFile(input: FileUpdateInput): Promise<void>
   removeFile(id: string): Promise<void>
@@ -135,6 +143,19 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
         return result.summary
       },
       exportScheduleJson: () => unwrap(window.api.exportScheduleJson()),
+      openXmuWindow: () => unwrap(window.api.openXmuWindow()),
+      closeXmuWindow: () => unwrap(window.api.closeXmuWindow()),
+      xmuWindowStatus: () => unwrap(window.api.xmuWindowStatus()),
+      readXmuTimetable: () => unwrap(window.api.readXmuTimetable()),
+      commitXmuTimetable: async (input) => {
+        const result = await unwrap(window.api.commitXmuTimetable(input))
+        setSnapshot(result.snapshot)
+        return {
+          summary: result.summary,
+          semesterId: result.semesterId,
+          semesterName: result.semesterName,
+        }
+      },
       addFiles: async (paths, options) => {
         const result = await unwrap(window.api.addFiles(paths, options))
         setSnapshot(result.snapshot)

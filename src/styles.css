@@ -1661,3 +1661,53 @@ textarea {
   align-items: center;
   gap: 8px;
 }
+
+.xmu-steps {
+  margin: 0;
+  padding-left: 22px;
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.xmu-preview-list {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: auto;
+  max-height: 340px;
+}
+
+.xmu-preview-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.2fr) minmax(130px, 1fr) minmax(120px, 0.9fr) minmax(140px, 1.1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.xmu-preview-row:last-child {
+  border-bottom: 0;
+}
+
+.xmu-preview-row.head {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.xmu-preview-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xmu-preview-row strong {
+  font-weight: 600;
+}
