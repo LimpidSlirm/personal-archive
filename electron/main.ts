@@ -180,7 +180,15 @@ const XMU_DOM_EXTRACT_SCRIPT = `(() => {
 
   const bodyText = document.body.innerText || ''
   const termMatch = /(\\d{4}-\\d{4}\\s*学年\\s*(?:秋季|春季|夏季)\\s*学期)/.exec(bodyText)
-  return { term: termMatch ? termMatch[1].replace(/\\s+/g, ' ') : '', blocks }
+  let term = termMatch ? termMatch[1].replace(/\\s+/g, ' ') : ''
+  if (!term) {
+    const englishMatch = /(Fall|Spring|Summer)\\s+semester\\s+of\\s+the\\s+(\\d{4}-\\d{4})\\s+academic\\s+year/i.exec(bodyText)
+    if (englishMatch) {
+      const season = { fall: '秋季学期', spring: '春季学期', summer: '夏季学期' }[englishMatch[1].toLowerCase()]
+      term = englishMatch[2] + '学年 ' + season
+    }
+  }
+  return { term, blocks }
 })()`
 
 async function extractXmuTimetableFromDom(): Promise<XmuTimetablePreview | null> {
