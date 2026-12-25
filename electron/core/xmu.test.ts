@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  cleanXmuCourseName,
   parseXmuDomBlocks,
   parseXmuPayloads,
   parseXmuWeekBitmask,
@@ -151,6 +152,14 @@ test('parses timetable blocks extracted from the XMU timetable DOM', () => {
   assert.equal(preview.entries[1].endWeek, 15)
   assert.equal(preview.entries[3].startPeriod, 9)
   assert.equal(preview.entries[3].endPeriod, 11)
+})
+
+test('cleans trailing numeric course codes while preserving letters in names', () => {
+  assert.equal(cleanXmuCourseName('数据结构与算法实验(01)'), '数据结构与算法实验')
+  assert.equal(cleanXmuCourseName('概率统计(A)(02)'), '概率统计(A)')
+  assert.equal(cleanXmuCourseName('形势与政策（3）(27)'), '形势与政策（3）')
+  assert.equal(cleanXmuCourseName('大学物理B（下）(06)'), '大学物理B（下）')
+  assert.equal(cleanXmuCourseName('概率统计（A）'), '概率统计（A）')
 })
 
 test('parses week text and bitmasks', () => {

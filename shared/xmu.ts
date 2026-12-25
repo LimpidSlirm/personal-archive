@@ -49,6 +49,10 @@ export interface XmuDomBlock {
   lines: string[]
 }
 
+export function cleanXmuCourseName(name: string): string {
+  return name.replace(/\s*[（(]\d+[）)]\s*$/, '').trim()
+}
+
 type WeekRule = Pick<XmuCourseDraft, 'startWeek' | 'endWeek' | 'weekMode' | 'customWeeks'>
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -389,7 +393,8 @@ function finalizePreview(
   sourceUrl: string,
   capturedResponses: number,
 ): XmuTimetablePreview | null {
-  const unique = dedupeDrafts(drafts)
+  const cleaned = drafts.map((entry) => ({ ...entry, name: cleanXmuCourseName(entry.name) }))
+  const unique = dedupeDrafts(cleaned).filter((entry) => entry.name)
   if (unique.length === 0) return null
   const maxWeek = Math.max(16, ...unique.map((entry) => maxWeekOf(entry)))
   const totalWeeks = Math.min(52, maxWeek)

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ExternalLink, GraduationCap, RefreshCw } from 'lucide-react'
 import { isValidPartialDate, normalizeDateInput } from '../../shared/date'
 import { formatWeekRule, formatYmd, weekdayLabel } from '../../shared/schedule'
-import type { XmuTimetablePreview } from '../../shared/xmu'
+import { cleanXmuCourseName, type XmuTimetablePreview } from '../../shared/xmu'
 import { useArchive } from '../lib/archive'
 import { useToast } from '../lib/toast'
 import { Field, Modal, TextInput } from './ui'
@@ -90,6 +90,9 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const cleanedEntries = preview
+    ? preview.entries.map((entry) => ({ ...entry, name: cleanXmuCourseName(entry.name) }))
+    : []
   const targetExisting = data.schedule.semesters.find((item) => item.name === semesterName.trim())
   const existingEntryCount = targetExisting
     ? data.schedule.entries.filter((entry) => entry.semesterId === targetExisting.id).length
@@ -127,7 +130,7 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
         semesterName: name,
         startDate: normalizedDate,
         totalWeeks,
-        entries: preview.entries,
+        entries: cleanedEntries,
         replace: Boolean(targetExisting && replace),
       })
       const parts = [`新增 ${result.summary.added} 条`]
@@ -159,10 +162,10 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
             </button>
             <button
               className="btn btn-primary"
-              disabled={busy !== null || preview.entries.length === 0}
+              disabled={busy !== null || cleanedEntries.length === 0}
               onClick={() => void doCommit()}
             >
-              {busy === 'commit' ? '正在导入…' : `导入 ${preview.entries.length} 条课程`}
+              {busy === 'commit' ? '正在导入…' : `导入 ${cleanedEntries.length} 条课程`}
             </button>
           </>
         ) : (
@@ -253,7 +256,7 @@ export function XmuImportModal({ onClose }: { onClose: () => void }) {
               <span>周次</span>
               <span>教师 / 教室</span>
             </div>
-            {preview.entries.map((entry, index) => (
+            {cleanedEntries.map((entry, index) => (
               <div className="xmu-preview-row" key={`${entry.name}-${entry.weekday}-${entry.startPeriod}-${index}`}>
                 <span>
                   <strong>{entry.name}</strong>
